@@ -1,0 +1,31 @@
+{
+  "frozen_at_utc": "2026-12-04T06:58:02+00:00",
+  "seed": 42,
+  "replay_fraction": 0.2,
+  "source_file": "criteo_uplift_full.parquet",
+  "source_rows": 13979592,
+  "rule": "REPLAY is not read by any script until Day 6.",
+  "sets": {
+    "build_full": {
+      "file": "build_full.parquet",
+      "rows": 11185443,
+      "ad_group_share_pct": 84.9985,
+      "visit_rate_pct": 4.6907,
+      "conversion_rate_pct": 0.2911
+    },
+    "replay_full": {
+      "file": "replay_full.parquet",
+      "rows": 2794149,
+      "ad_group_share_pct": 85.0062,
+      "visit_rate_pct": 4.7331,
+      "conversion_rate_pct": 0.2941
+    },
+    "build_10pct": {
+      "file": "build_10pct.parquet",
+      "rows": 1118545,
+      "ad_group_share_pct": 85.0125,
+      "visit_rate_pct": 4.7191,
+      "conversion_rate_pct": 0.2956
+    }
+  }
+}

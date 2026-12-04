@@ -1,0 +1,71 @@
+{
+  "computed_at_utc": "2026-12-04T07:04:55+00:00",
+  "confidence": 0.95,
+  "note": "ATE of being ASSIGNED to the ad group (treatment column). Replay set not used.",
+  "results": {
+    "build_10pct": [
+      {
+        "outcome": "conversion",
+        "n_ad_group": 950903,
+        "n_holdout": 167642,
+        "rate_ad_group_pct": 0.3155,
+        "rate_holdout_pct": 0.1825,
+        "ate_points": 0.133,
+        "ci_low_points": 0.1096,
+        "ci_high_points": 0.1563,
+        "ci_width_points": 0.0467,
+        "relative_lift_pct": 72.84,
+        "z_score": 11.2,
+        "p_value": 5.90444155810476e-29,
+        "interval_excludes_zero": true
+      },
+      {
+        "outcome": "visit",
+        "n_ad_group": 950903,
+        "n_holdout": 167642,
+        "rate_ad_group_pct": 4.8805,
+        "rate_holdout_pct": 3.8033,
+        "ate_points": 1.0772,
+        "ci_low_points": 0.9759,
+        "ci_high_points": 1.1785,
+        "ci_width_points": 0.2026,
+        "relative_lift_pct": 28.32,
+        "z_score": 20.8,
+        "p_value": 1.731857779891354e-96,
+        "interval_excludes_zero": true
+      }
+    ],
+    "build_full": [
+      {
+        "outcome": "conversion",
+        "n_ad_group": 9507456,
+        "n_holdout": 1677987,
+        "rate_ad_group_pct": 0.3083,
+        "rate_holdout_pct": 0.1931,
+        "ate_points": 0.1152,
+        "ci_low_points": 0.1077,
+        "ci_high_points": 0.1227,
+        "ci_width_points": 0.015,
+        "relative_lift_pct": 59.64,
+        "z_score": 30.0,
+        "p_value": 4.7442511519555635e-198,
+        "interval_excludes_zero": true
+      },
+      {
+        "outcome": "visit",
+        "n_ad_group": 9507456,
+        "n_holdout": 1677987,
+        "rate_ad_group_pct": 4.8473,
+        "rate_holdout_pct": 3.8036,
+        "ate_points": 1.0437,
+        "ci_low_points": 1.0117,
+        "ci_high_points": 1.0757,
+        "ci_width_points": 0.064,
+        "relative_lift_pct": 27.44,
+        "z_score": 63.9,
+        "p_value": 0.0,
+        "interval_excludes_zero": true
+      }
+    ]
+  }
+}
