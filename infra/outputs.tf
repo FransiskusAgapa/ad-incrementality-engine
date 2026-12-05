@@ -1,0 +1,34 @@
+# outputs.tf
+# Job of this file: print useful values after "terraform apply",
+# and let other commands read them with "terraform output".
+# Commands read names from here, so nothing is typed by hand.
+
+output "data_bucket" {
+  description = "Name of the bucket that holds the dataset."
+  value       = aws_s3_bucket.data.bucket
+}
+
+output "athena_results_bucket" {
+  description = "Name of the bucket where Athena writes query results."
+  value       = aws_s3_bucket.athena_results.bucket
+}
+
+output "build_s3_uri" {
+  description = "Full S3 address of the folder holding the build set."
+  value       = "s3://${aws_s3_bucket.data.bucket}/${local.build_prefix}"
+}
+
+output "glue_database" {
+  description = "Name of the catalog database."
+  value       = aws_glue_catalog_database.main.name
+}
+
+output "glue_table" {
+  description = "Name of the build table."
+  value       = aws_glue_catalog_table.build.name
+}
+
+output "athena_workgroup" {
+  description = "Name of the Athena workgroup queries must run in."
+  value       = aws_athena_workgroup.main.name
+}

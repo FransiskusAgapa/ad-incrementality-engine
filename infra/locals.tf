@@ -1,0 +1,22 @@
+# locals.tf
+# Job of this file: build the names that several other files share.
+# A "local" is a value computed once and reused, so a name is never typed twice.
+
+# A "data source" READS something that already exists. It creates nothing.
+# This one asks AWS: "which account am I logged in to?"
+data "aws_caller_identity" "current" {}
+
+locals {
+  account_id = data.aws_caller_identity.current.account_id
+
+  # Every resource name starts with the project's short code (aie).
+  name_prefix = var.project_code
+
+  # S3 bucket names must be unique across ALL of AWS, worldwide.
+  # Adding the account number and region makes ours unique and self-describing.
+  data_bucket_name           = "${local.name_prefix}-data-${local.account_id}-${var.aws_region}"
+  athena_results_bucket_name = "${local.name_prefix}-athena-results-${local.account_id}-${var.aws_region}"
+
+  # Folder (prefix) inside the data bucket where the BUILD set lives.
+  build_prefix = "curated/build/"
+}

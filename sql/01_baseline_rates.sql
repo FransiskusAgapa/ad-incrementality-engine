@@ -1,0 +1,1 @@
+SELECT treatment, COUNT(*) AS users, ROUND(100.0 * AVG(CAST(conversion AS DOUBLE)), 4) AS conversion_pct, ROUND(100.0 * AVG(CAST(visit AS DOUBLE)), 4) AS visit_pct FROM build GROUP BY treatment ORDER BY treatment

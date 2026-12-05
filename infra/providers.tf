@@ -1,0 +1,39 @@
+# providers.tf
+# Job of this file: tell Terraform WHICH tools it needs and HOW to reach AWS.
+# Nothing in this file creates an AWS resource.
+
+terraform {
+  # The Terraform program itself must be at least this version.
+  required_version = ">= 1.9.0"
+
+  required_providers {
+    # A "provider" is the plugin that knows how to talk to one platform.
+    # This one talks to AWS. It is downloaded by `terraform init`.
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  # Which saved login to use, and which region resources land in.
+  profile = var.aws_profile
+  region  = var.aws_region
+
+  # SAFETY WALL: Terraform refuses to do anything unless the login
+  # lands in exactly this account. A wrong profile cannot touch AdTrustIQ.
+  allowed_account_ids = [var.portfolio_account_id]
+
+  # TAG EVERYTHING: written once here, stamped on every resource
+  # this project creates. Nothing can be forgotten.
+  default_tags {
+    tags = {
+      Project     = var.project
+      Environment = var.environment
+      Owner       = var.owner
+      ManagedBy   = "terraform"
+      CostCenter  = "portfolio"
+    }
+  }
+}
