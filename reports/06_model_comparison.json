@@ -1,0 +1,215 @@
+{
+  "created_at_utc": "2026-12-06T18:01:13+00:00",
+  "validation_rows": 1998555,
+  "bootstrap_rounds": 200,
+  "leaderboard_visit": [
+    {
+      "model": "S-learner",
+      "qini": 0.39839,
+      "ci_low": 0.37131,
+      "ci_high": 0.43264,
+      "beats_random": true
+    },
+    {
+      "model": "X-learner",
+      "qini": 0.38781,
+      "ci_low": 0.35574,
+      "ci_high": 0.42168,
+      "beats_random": true
+    },
+    {
+      "model": "Response model",
+      "qini": 0.35692,
+      "ci_low": 0.32809,
+      "ci_high": 0.38924,
+      "beats_random": true
+    },
+    {
+      "model": "T-learner",
+      "qini": 0.35624,
+      "ci_low": 0.32539,
+      "ci_high": 0.38464,
+      "beats_random": true
+    }
+  ],
+  "head_to_head": [
+    {
+      "comparison": "S-learner minus T-learner",
+      "difference": 0.04217,
+      "ci_low": 0.01687,
+      "ci_high": 0.0699,
+      "verdict": "S-learner is better"
+    },
+    {
+      "comparison": "S-learner minus X-learner",
+      "difference": 0.01111,
+      "ci_low": -0.00928,
+      "ci_high": 0.03576,
+      "verdict": "too close to call"
+    },
+    {
+      "comparison": "S-learner minus Response model",
+      "difference": 0.0415,
+      "ci_low": 0.02044,
+      "ci_high": 0.06523,
+      "verdict": "S-learner is better"
+    }
+  ],
+  "reweighting_check": {
+    "guess_the_group_auc": 0.5103,
+    "ate_plain_points": 1.0483,
+    "ate_reweighted_points": 0.7726,
+    "by_decile_of_best_model": [
+      {
+        "decile": 1,
+        "holdout_share_pct": 13.27,
+        "avg_chance_of_ad_group_pct": 86.55
+      },
+      {
+        "decile": 2,
+        "holdout_share_pct": 14.91,
+        "avg_chance_of_ad_group_pct": 85.11
+      },
+      {
+        "decile": 3,
+        "holdout_share_pct": 15.35,
+        "avg_chance_of_ad_group_pct": 84.9
+      },
+      {
+        "decile": 4,
+        "holdout_share_pct": 15.35,
+        "avg_chance_of_ad_group_pct": 84.76
+      },
+      {
+        "decile": 5,
+        "holdout_share_pct": 15.31,
+        "avg_chance_of_ad_group_pct": 84.76
+      },
+      {
+        "decile": 6,
+        "holdout_share_pct": 15.04,
+        "avg_chance_of_ad_group_pct": 84.87
+      },
+      {
+        "decile": 7,
+        "holdout_share_pct": 15.28,
+        "avg_chance_of_ad_group_pct": 84.86
+      },
+      {
+        "decile": 8,
+        "holdout_share_pct": 15.06,
+        "avg_chance_of_ad_group_pct": 84.85
+      },
+      {
+        "decile": 9,
+        "holdout_share_pct": 15.22,
+        "avg_chance_of_ad_group_pct": 84.87
+      },
+      {
+        "decile": 10,
+        "holdout_share_pct": 15.26,
+        "avg_chance_of_ad_group_pct": 84.69
+      }
+    ],
+    "leaderboard_reweighted": [
+      {
+        "model": "S-learner",
+        "qini": 0.33928,
+        "ci_low": 0.31125,
+        "ci_high": 0.37265,
+        "beats_random": true
+      },
+      {
+        "model": "X-learner",
+        "qini": 0.32512,
+        "ci_low": 0.29194,
+        "ci_high": 0.36073,
+        "beats_random": true
+      },
+      {
+        "model": "Response model",
+        "qini": 0.29484,
+        "ci_low": 0.26481,
+        "ci_high": 0.32961,
+        "beats_random": true
+      },
+      {
+        "model": "T-learner",
+        "qini": 0.29095,
+        "ci_low": 0.25868,
+        "ci_high": 0.32136,
+        "beats_random": true
+      }
+    ],
+    "same_winner": true,
+    "best_minus_response_reweighted_ci": [
+      0.02388,
+      0.06813
+    ]
+  },
+  "leaderboard_conversion": [
+    {
+      "model": "Response model",
+      "qini": 0.04835,
+      "ci_low": 0.03992,
+      "ci_high": 0.05645,
+      "beats_random": true
+    },
+    {
+      "model": "S-learner",
+      "qini": 0.03689,
+      "ci_low": 0.02913,
+      "ci_high": 0.04577,
+      "beats_random": true
+    },
+    {
+      "model": "T-learner",
+      "qini": 0.03511,
+      "ci_low": 0.02669,
+      "ci_high": 0.04276,
+      "beats_random": true
+    },
+    {
+      "model": "X-learner",
+      "qini": 0.03351,
+      "ci_low": 0.02452,
+      "ci_high": 0.04154,
+      "beats_random": true
+    }
+  ],
+  "business_table_best_model": {
+    "model": "S-learner",
+    "rows": [
+      {
+        "target_top_pct": 5,
+        "ad_spend_saved_pct": 95,
+        "extra_visits_kept_pct": 45.4,
+        "if_targeted_at_random_pct": 5.0
+      },
+      {
+        "target_top_pct": 10,
+        "ad_spend_saved_pct": 90,
+        "extra_visits_kept_pct": 62.3,
+        "if_targeted_at_random_pct": 10.0
+      },
+      {
+        "target_top_pct": 20,
+        "ad_spend_saved_pct": 80,
+        "extra_visits_kept_pct": 78.7,
+        "if_targeted_at_random_pct": 20.0
+      },
+      {
+        "target_top_pct": 30,
+        "ad_spend_saved_pct": 70,
+        "extra_visits_kept_pct": 87.3,
+        "if_targeted_at_random_pct": 30.0
+      },
+      {
+        "target_top_pct": 50,
+        "ad_spend_saved_pct": 50,
+        "extra_visits_kept_pct": 96.7,
+        "if_targeted_at_random_pct": 50.0
+      }
+    ]
+  }
+}

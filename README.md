@@ -4,11 +4,104 @@
 
 Most ad targeting pays for people who would have bought anyway. That spend changes nothing. This engine measures the extra conversions an ad truly causes (its **incrementality**), then scores each user so the budget goes where the ad makes a difference.
 
-**Status:** Day 2 of 7 complete (measurement first, then the cloud foundation). Models, pipeline, API, and operations follow.
+**Status:** Day 3 of 7 complete (measurement, cloud foundation, first uplift models). Pipeline, API, and operations follow.
 
 ---
 
-## Results so far (v0, Day 1)
+## Results (v1, Day 3)
+
+Three uplift models were trained on 2,000,961 users and graded on 1,998,555 different users. Every number below comes from the graded set, which no model saw during training.
+
+### 1. The ad's average effect, corrected
+
+Day 3 found that the two experiment groups are not perfectly alike (details in "The correction" below). The headline numbers are now reported two ways. **The reweighted column is the one to quote.**
+
+| Outcome | Plain comparison | Reweighted (primary) | Change |
+|---|---|---|---|
+| Visit | +1.0483 points [0.9826, 1.1184] | **+0.7726 points [0.7012, 0.8518]** | 26.3% lower |
+| Conversion | +0.1177 points [0.1007, 0.1337] | **+0.1048 points [0.0870, 0.1218]** | 11.0% lower |
+
+- Brackets are 95% confidence intervals from 200 bootstrap resamples.
+- Both reweighted intervals sit well above zero. The ad works, somewhat less than the plain comparison claimed.
+- In plain words: the ad adds about **10.5 conversions per 10,000 users**.
+
+### 2. Which model ranks users best (outcome: visits)
+
+The score is the **Qini coefficient**: how much better a model's ranking is than picking users at random. Zero means no skill.
+
+| Model | Qini, plain | 95% interval | Qini, reweighted |
+|---|---|---|---|
+| **S-learner** (one model, group is a feature) | **+0.3984** | [0.3713, 0.4326] | **+0.3393** |
+| X-learner (two models, then cross-estimates) | +0.3878 | [0.3557, 0.4217] | +0.3251 |
+| Response model (benchmark: rank by who is most active, no causal step) | +0.3569 | [0.3281, 0.3892] | +0.2948 |
+| T-learner (one model per group) | +0.3562 | [0.3254, 0.3846] | +0.2910 |
+
+Head to head, on the same resamples (an interval that excludes zero means a real difference):
+
+| Comparison | 95% interval of the difference | Reading |
+|---|---|---|
+| S-learner minus T-learner | [0.0169, 0.0699] | S-learner is better |
+| S-learner minus X-learner | [-0.0093, 0.0358] | Too close to call |
+| S-learner minus Response model | [0.0204, 0.0652] plain, [0.0239, 0.0681] reweighted | S-learner is better |
+
+- Every model beats random targeting with an interval that excludes zero.
+- The order of the models is the same plain and reweighted.
+- Users in the S-learner's top 10% show an uplift of 6.40 points (plain), against an average near 1 point.
+
+![Qini curves, visit outcome](reports/figures/06_qini_visit.png)
+
+### 3. What a marketer can do with it
+
+S-learner ranking, reweighted, visit outcome:
+
+| Show the ad to the top | Ad volume cut | Extra visits kept | If chosen at random |
+|---|---|---|---|
+| 5% | 95% | 60.4% | 5% |
+| 10% | 90% | 77.9% | 10% |
+| **20%** | **80%** | **91.8%** | 20% |
+| 30% | 70% | 97.0% | 30% |
+| 50% | 50% | 100.7% | 50% |
+
+> Show the ad to the top 20% of users ranked by the model, and about 92% of the extra visits the ad produces are kept, with 80% fewer ads shown.
+
+What this sentence assumes:
+- Each ad shown costs about the same. If active users cost more to reach, the saving is smaller.
+- These shares are point estimates. Confidence intervals for them are a Day 4 item.
+- The 50% row reads slightly above 100% because the bottom half contributes about zero, give or take noise.
+
+### 4. Where the uplift models do not win yet
+
+- **On conversions, the response model ranks better than all three uplift learners** (reweighted Qini 0.0459 against 0.0358 for the S-learner, and each difference interval excludes zero).
+- Reason: the learners were trained on visits, and conversions are rare (569 in the graded holdout group).
+- Next step (Day 4): train learners directly on conversions using the 7,185,927 reserve rows, and give each learner the user's own estimated chance of being in the ad group.
+
+### The correction
+
+The Day 1 check said the two groups were alike. That check was too lenient, and this section corrects the record.
+
+| What was measured on the graded set | Value |
+|---|---|
+| Can a model guess the group from the features? (AUC, 0.50 is pure guessing) | 0.5103 |
+| Ad-group share among the 10% of users the model finds most "ad-group-like" | 86.88%, against 85.0% overall |
+| Visit rate with no ad, that same 10% of users | 17.0%, against 1% to 5% for everyone else |
+| Conversion rate with no ad, that same 10% of users | 0.92% |
+
+- The tilt between groups is small. It matters because it sits on exactly the users who visit and convert the most with no ad at all.
+- The ad group holds slightly more of those users, so a plain comparison gives the ad credit for behavior that would have happened anyway.
+- **The fix is reweighting** (inverse propensity weighting): estimate each user's chance of being in the ad group, then weight users so both groups represent the same mix. The estimated chance matched the actual share (86.97% against 86.88%), which is the evidence the weights can be trusted.
+- **Lesson for the next check:** a small feature gap is only safe if it does not line up with the outcome. A stricter randomization check is a Day 4 item.
+
+Evidence files: `reports/04_train_val_manifest.json`, `reports/05_models/`, `reports/06_model_comparison.json`, `reports/07_reweighted_summary.json`.
+
+### How the scoreboard itself was checked
+
+Before grading any real model, the scoring code was run on made-up data where the true uplift of every user is known (`scripts/06_scoreboard_selftest.py`). Six checks passed, including: a perfect ranking scores above zero, a random ranking scores about zero, a reversed ranking scores below zero, and the curve ends exactly at the average effect.
+
+---
+
+## Day 1 baseline (v0, superseded by the corrected numbers above)
+
+> **Correction note (Day 3):** the figures in this section are the plain comparison on the full build set. They overstate the effect (visits by about 26%, conversions by about 11% on the graded set). They are kept here unchanged as the project's record.
 
 **Baseline: the ad's average effect**, measured on 11,185,443 users from a randomized experiment.
 
@@ -24,18 +117,18 @@ Most ad targeting pays for people who would have bought anyway. That spend chang
 
 **What this number is:** the effect of being *assigned* to the ad group. Assignment was random, which is what makes the claim causal.
 
-**What comes next:** this is the average across everyone. The engine's job (Day 3 onward) is to find *which* users carry most of that effect.
+**What came next:** this is the average across everyone. The engine's job is to find *which* users carry most of that effect (see the Day 3 results above).
 
 ---
 
-## Why the baseline can be trusted
+## Checks behind the baseline
 
 ### 1. The two groups are alike (randomization check)
 
 | Check | Result | Reading |
 |---|---|---|
 | Feature by feature: largest standardized mean difference | 0.0497 (on `f3`), limit 0.10 | Balanced |
-| All features together: can a model guess the group? (AUC) | 0.5038, where 0.50 is pure guessing | It cannot |
+| All features together: can a model guess the group? (AUC) | 0.5038, where 0.50 is pure guessing | Read as "it cannot" on Day 1. Day 3 showed this small edge matters (see "The correction"). |
 
 - The second-largest feature difference was `f6` at 0.0396. Both are recorded here for transparency.
 - This check ran on a 10% sample of the full file, before the split below was made. It read group averages only.
@@ -128,7 +221,7 @@ Design rule: **if nothing is running, nothing is billed.** Every piece is pay-pe
 | `ops\park.ps1` | Removes the project's AWS resources. Refuses to run if the local original of the data is missing. |
 | `ops\unpark.ps1` | Rebuilds from Terraform, re-uploads the data, and verifies with the baseline query. |
 
-A plain-language reference for every AWS service and Terraform concept used so far is in [`SERVICES-REFERENCE.md`](SERVICES-REFERENCE.md).
+A plain-language reference for every AWS service, Terraform concept, and causal ML concept used so far is in [`SERVICES-REFERENCE.md`](SERVICES-REFERENCE.md).
 
 ---
 
@@ -166,6 +259,34 @@ python scripts\04_baseline_ate.py
 
 ---
 
+## Reproduce Day 3
+
+Runs after the Day 1 steps. No cloud resources are needed.
+
+```powershell
+python scripts\05_make_train_val.py
+python scripts\06_scoreboard_selftest.py
+python scripts\07_fit_learner.py --learner s --outcome visit
+python scripts\07_fit_learner.py --learner t --outcome visit
+python scripts\07_fit_learner.py --learner x --outcome visit
+python scripts\08_compare_models.py
+python scripts\09_reweighted_summary.py
+```
+
+| Script | What it does | Writes |
+|---|---|---|
+| `05_make_train_val.py` | Draws the training and graded sets from the build set (seed 2026, no shared rows) | `data/processed/`, `reports/04_train_val_manifest.json` |
+| `uplift_metrics.py` | The scoreboard: Qini curve and coefficient, uplift in the top share, decile table, bootstrap intervals | (imported by other scripts) |
+| `06_scoreboard_selftest.py` | Tests the scoreboard on made-up data with known answers | `reports/figures/05_scoreboard_selftest.png` |
+| `uplift_learners.py` | S-learner, T-learner, X-learner on gradient-boosted trees | (imported by other scripts) |
+| `07_fit_learner.py` | Trains one learner, scores the graded set, saves the model | `models/`, `reports/05_models/` |
+| `08_compare_models.py` | Leaderboard, head-to-head intervals, business table, Qini chart | `reports/06_model_comparison.json`, `reports/figures/06_qini_visit.png` |
+| `09_reweighted_summary.py` | Estimates each user's chance of being in the ad group and recomputes everything with weights | `reports/07_reweighted_summary.json` |
+
+**Leakage guard:** models see only `f0` to `f11`. The columns `exposure`, `visit`, and `conversion` are never used as features.
+
+---
+
 ## Repository layout
 
 ```
@@ -177,6 +298,7 @@ ad-incrementality-engine/
   ops/                       idle check, park, unpark
   reports/                   evidence files (tracked in git)
   data/                      downloaded and processed data (not tracked in git)
+  models/                    trained model files (not tracked in git, rebuilt by script 07)
   requirements.txt           exact package versions
   SERVICES-REFERENCE.md      plain-language notes on each service used
 ```
@@ -189,8 +311,8 @@ ad-incrementality-engine/
 |---|---|---|
 | 1 | Measurement first: data, randomization check, frozen split, baseline | Done |
 | 2 | Terraform foundation and data lake on AWS, cost guards, park and unpark | Done |
-| 3 | Uplift models, version 1 | Next |
-| 4 | Automated training pipeline | |
+| 3 | Uplift models v1, scoreboard, reweighting correction | Done |
+| 4 | Automated training pipeline, conversion-specific learners | Next |
 | 5 | "Who to target" API and plain-language explanation layer | |
 | 6 | CI/CD, alarms, replay feeder, incident drill | |
 | 7 | Architecture write-up, results, operations notes | |
