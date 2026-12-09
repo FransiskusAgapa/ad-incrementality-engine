@@ -1,0 +1,24 @@
+{
+  "created_at_utc": "2026-12-09T14:14:37+00:00",
+  "learner": "S-learner",
+  "outcome": "visit",
+  "graded_rows": 1998555,
+  "bootstrap_rounds": 200,
+  "qini": {
+    "model_reweighted": 0.33928,
+    "model_ci_low": 0.31125,
+    "model_ci_high": 0.37265,
+    "response_reweighted": 0.29484,
+    "model_plain": 0.3984
+  },
+  "gate": {
+    "rule": "margin_ci_low must be at least the pipeline's qini_bar",
+    "margin": 0.04444,
+    "margin_ci_low": 0.02388,
+    "margin_ci_high": 0.06813
+  },
+  "effect_points": {
+    "plain": 1.0483,
+    "reweighted": 0.7726
+  }
+}
