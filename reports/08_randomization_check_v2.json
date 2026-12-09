@@ -1,0 +1,63 @@
+{
+  "created_at_utc": "2026-12-09T04:36:12+00:00",
+  "validation_rows": 1998555,
+  "guess_the_group_auc": 0.5103,
+  "day1_rule": {
+    "auc_limit": 0.55,
+    "verdict": "PASS"
+  },
+  "day4_limits": {
+    "extra_credit_share_of_effect": 0.1,
+    "plain_vs_reweighted_shift": 0.1
+  },
+  "check1_prognostic_score_balance": [
+    {
+      "outcome": "visit",
+      "no_ad_rate_predicted_for_ad_group_pct": 4.1016,
+      "no_ad_rate_predicted_for_holdout_pct": 3.819,
+      "no_ad_rate_actual_for_holdout_pct": 3.8095,
+      "extra_credit_points": 0.2826,
+      "ci_low": 0.2417,
+      "ci_high": 0.3235,
+      "plain_effect_points": 1.0483,
+      "extra_credit_share_of_effect_pct": 27.0,
+      "smd_of_prognostic_score": 0.0264,
+      "old_smd_rule_would_say": "PASS",
+      "verdict": "FAIL"
+    },
+    {
+      "outcome": "conversion",
+      "no_ad_rate_predicted_for_ad_group_pct": 0.2002,
+      "no_ad_rate_predicted_for_holdout_pct": 0.1876,
+      "no_ad_rate_actual_for_holdout_pct": 0.1898,
+      "extra_credit_points": 0.0126,
+      "ci_low": 0.0048,
+      "ci_high": 0.0203,
+      "plain_effect_points": 0.1177,
+      "extra_credit_share_of_effect_pct": 10.7,
+      "smd_of_prognostic_score": 0.0063,
+      "old_smd_rule_would_say": "PASS",
+      "verdict": "FAIL"
+    }
+  ],
+  "check2_plain_versus_reweighted": [
+    {
+      "outcome": "visit",
+      "plain_points": 1.0483,
+      "reweighted_points": 0.7726,
+      "shift_pct": -26.3,
+      "limit_pct": 10.0,
+      "verdict": "FAIL"
+    },
+    {
+      "outcome": "conversion",
+      "plain_points": 0.1177,
+      "reweighted_points": 0.1048,
+      "shift_pct": -11.0,
+      "limit_pct": 10.0,
+      "verdict": "FAIL"
+    }
+  ],
+  "day4_rule_verdict": "FAIL",
+  "action_when_failed": "report reweighted numbers as primary and show the plain numbers beside them"
+}

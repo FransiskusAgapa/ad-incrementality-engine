@@ -32,3 +32,18 @@ output "athena_workgroup" {
   description = "Name of the Athena workgroup queries must run in."
   value       = aws_athena_workgroup.main.name
 }
+
+output "sagemaker_role_arn" {
+  description = "Full address (ARN) of the role the pipeline and its jobs run as."
+  value       = aws_iam_role.sagemaker.arn
+}
+
+output "model_package_group" {
+  description = "Name of the model registry shelf."
+  value       = aws_sagemaker_model_package_group.main.model_package_group_name
+}
+
+output "pipeline_s3_uri" {
+  description = "Full S3 address of the folder where pipeline runs write outputs."
+  value       = "s3://${aws_s3_bucket.data.bucket}/${local.pipeline_prefix}"
+}

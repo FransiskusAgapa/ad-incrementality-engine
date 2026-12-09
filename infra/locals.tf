@@ -19,4 +19,12 @@ locals {
 
   # Folder (prefix) inside the data bucket where the BUILD set lives.
   build_prefix = "curated/build/"
+
+  # Folder inside the data bucket where pipeline runs write their outputs
+  # (prepared sets, model files, evaluation reports). The job role may write ONLY here.
+  pipeline_prefix = "pipeline/"
+
+  # Names shared by iam.tf and sagemaker.tf.
+  sagemaker_role_name      = "${local.name_prefix}-sagemaker"
+  model_package_group_name = "${local.name_prefix}-uplift-models"
 }

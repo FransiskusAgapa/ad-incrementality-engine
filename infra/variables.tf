@@ -59,3 +59,9 @@ variable "athena_scan_limit_bytes" {
   type        = number
   default     = 1073741824
 }
+
+variable "log_retention_days" {
+  description = "Job logs are deleted after this many days, so log storage never piles up."
+  type        = number
+  default     = 7
+}
