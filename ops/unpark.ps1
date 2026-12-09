@@ -5,6 +5,7 @@
 #   1. terraform apply   recreates the buckets, catalog entries and workgroup
 #   2. upload            copies build_full.parquet from the D: drive back into S3
 #   3. verify            runs sql\01_baseline_rates.sql in Athena and prints the result
+#   4. deploy            saves the training pipeline in SageMaker again (free, no job runs)
 #
 # Run:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File "D:\MyPortfolios\ad-incrementality-engine\ops\unpark.ps1"
@@ -29,7 +30,7 @@ foreach ($needed in @($localData, $sqlFile)) {
 }
 
 # ---- 1. rebuild from code ----
-Write-Host "Step 1 of 3: terraform apply"
+Write-Host "Step 1 of 4: terraform apply"
 Push-Location $infra
 terraform apply -auto-approve -input=false
 if ($LASTEXITCODE -ne 0) {
@@ -49,7 +50,7 @@ if ($uri -notlike "s3://aie-data-*") {
 
 # ---- 2. upload the data ----
 Write-Host ""
-Write-Host "Step 2 of 3: upload build_full.parquet"
+Write-Host "Step 2 of 4: upload build_full.parquet"
 aws s3 cp $localData "${uri}build_full.parquet" --profile $AwsProfile
 if ($LASTEXITCODE -ne 0) {
     Write-Host "STOPPED at step 2 (upload): paste the error above to Claude." -ForegroundColor Red
@@ -58,7 +59,7 @@ if ($LASTEXITCODE -ne 0) {
 
 # ---- 3. verify with a real query ----
 Write-Host ""
-Write-Host "Step 3 of 3: verify with the baseline query"
+Write-Host "Step 3 of 4: verify with the baseline query"
 $sql = (Get-Content $sqlFile -Raw).Trim()
 $q = aws athena start-query-execution --query-string $sql --work-group $wg --query-execution-context "Database=$db" --profile $AwsProfile --query QueryExecutionId --output text
 if (-not $q) {
@@ -86,7 +87,23 @@ $rows | Select-Object -Skip 1 | ForEach-Object {
     [pscustomobject]$o
 } | Format-Table -AutoSize | Out-Host
 
-Write-Host "UNPARKED: rebuilt from code, data uploaded, query verified." -ForegroundColor Green
+# ---- 4. save the pipeline definition again ----
+Write-Host "Step 4 of 4: deploy the training pipeline (free, no job runs)"
+$py = Join-Path $root ".venv\Scripts\python.exe"
+$pipelineFile = Join-Path $root "pipeline\pipeline.py"
+if ((Test-Path $py) -and (Test-Path $pipelineFile)) {
+    & $py $pipelineFile deploy
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "STOPPED at step 4 (deploy): paste the error above to Claude. Steps 1 to 3 succeeded." -ForegroundColor Red
+        exit 1
+    }
+}
+else {
+    Write-Host "Skipped: pipeline\pipeline.py or the .venv Python was not found."
+}
+
+Write-Host ""
+Write-Host "UNPARKED: rebuilt from code, data uploaded, query verified, pipeline deployed." -ForegroundColor Green
 Write-Host "Expected rates: holdout 0.1931 / 3.8036, ad group 0.3083 / 4.8473 (conversion / visit)."
 Write-Host "========================================"
 Write-Host ""

@@ -19,6 +19,8 @@ param(
 $checks = @(
     @{ Name = "SageMaker endpoints (always-on)";  Cmd = @("sagemaker", "list-endpoints", "--query", "length(Endpoints)") },
     @{ Name = "SageMaker notebook instances";     Cmd = @("sagemaker", "list-notebook-instances", "--query", "length(NotebookInstances)") },
+    @{ Name = "SageMaker processing jobs running"; Cmd = @("sagemaker", "list-processing-jobs", "--status-equals", "InProgress", "--query", "length(ProcessingJobSummaries)") },
+    @{ Name = "SageMaker training jobs running";  Cmd = @("sagemaker", "list-training-jobs", "--status-equals", "InProgress", "--query", "length(TrainingJobSummaries)") },
     @{ Name = "EC2 instances running";            Cmd = @("ec2", "describe-instances", "--filters", "Name=instance-state-name,Values=running", "--query", "length(Reservations[].Instances[])") },
     @{ Name = "EBS volumes";                      Cmd = @("ec2", "describe-volumes", "--query", "length(Volumes)") },
     @{ Name = "Elastic IP addresses";             Cmd = @("ec2", "describe-addresses", "--query", "length(Addresses)") },
