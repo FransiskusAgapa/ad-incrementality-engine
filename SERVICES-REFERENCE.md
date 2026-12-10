@@ -41,6 +41,42 @@ New entries are appended as the build continues.
 - **Idle cost:** $0.
 - **Run cost:** $5 per terabyte scanned, with a 10 MB minimum per query. The baseline query costs about $0.00005.
 
+### Amazon SageMaker AI: Processing job
+- **What it is:** SageMaker rents one machine, opens a container on it, runs one script, saves what the script wrote to S3, and gives the machine back.
+- **Job here:** all three pipeline stations (prepare, train, grade) run as Processing jobs.
+- **Idle cost:** none. Billed only for the minutes a job runs.
+
+### Amazon SageMaker AI: Pipelines
+- **What it is:** an ordered list of steps, and a record of every run with its inputs and results.
+- **Job here:** the conductor. It starts each job, passes each station's output to the next, and holds the gate.
+- **Idle cost:** none. The saved definition is free. Only the jobs it starts are billed.
+
+### Amazon SageMaker AI: Condition step, property file, `JsonGet`
+- **Condition step:** a yes or no test inside the pipeline. It runs no machine.
+- **Property file:** a result file the pipeline is allowed to open (`evaluation.json`).
+- **`JsonGet`:** points at one number inside that file (`gate.margin_ci_low`).
+- **Job here:** together they are the gate.
+
+### Amazon SageMaker AI: Model Registry
+- **What it is:** a catalog of model versions. A **model package group** is the shelf, and each **model package** is one numbered version with its metrics and an approval status.
+- **Job here:** a version is added only when a run clears the gate, with status `PendingManualApproval`.
+- **Good to know:** the registry stores the pointer and the facts. The model file itself stays in S3.
+- **Idle cost:** none.
+
+### Execution role, trust policy, permission policy, `iam:PassRole`
+- **Execution role:** the IAM role a job wears while it runs. A job is a separate worker and needs its own permissions.
+- **Trust policy:** WHO may wear the role. Here: the SageMaker service.
+- **Permission policy:** WHAT the wearer may do. Here: only what this project needs.
+- **`iam:PassRole`:** permission to hand a role to a service. Limited here to this one role and to SageMaker.
+
+### Amazon CloudWatch Logs
+- **What it is:** the service that stores the text a job prints.
+- **Job here:** two log groups are created by Terraform before any job runs, with a 7 day expiry. If SageMaker created them itself, logs would be kept, and billed as storage, with no end date.
+
+### Service Quotas
+- **What it is:** the per-account limits on how many of each resource may run.
+- **Met here:** a new account starts at 0 machines for SageMaker Training jobs, and AWS may decline an increase until the account has history. The pipeline was built to run its train station as a Processing job, where machines were available.
+
 ---
 
 ## Terraform concepts
@@ -81,6 +117,14 @@ New entries are appended as the build continues.
 
 ### `force_destroy`
 - Lets Terraform delete a bucket or workgroup that still has contents. Used here only because the data in S3 is a copy and the original stays on the local drive.
+
+### `aws_iam_policy_document` (a data source that builds policy text)
+- **What it is:** readable blocks that Terraform turns into the JSON text of an IAM policy. It creates nothing in AWS by itself.
+- **Used here:** one for the trust policy, one for the permission policy, each statement named for what it allows.
+
+### Inline role policy
+- **What it is:** a policy that lives inside one role and is deleted with it.
+- **Used here:** the job role's permissions, so removing the role leaves nothing behind.
 
 ---
 
@@ -143,3 +187,34 @@ New entries are appended as the build continues.
 - **Standardized mean difference:** how far apart two groups are on one feature, in units of that feature's spread.
 - **Guess-the-group test:** train a model to tell the groups apart. An AUC of 0.50 means it cannot, which is the goal.
 - **What Day 3 added:** a small gap is only safe if it does not line up with the outcome.
+
+
+---
+
+## Pipeline and model concepts (Day 4)
+
+### Pipeline
+- **What it is:** the same steps, in the same order, every time, with a record of what went in and what came out.
+- **Five roles here:** prepare, train, grade, decide, record.
+
+### Gate
+- **What it is:** a written rule that decides whether a result may move forward.
+- **Here:** register the model only if the low end of the 95% interval of (learner minus benchmark) is at least the pass mark.
+- **Why it is trusted:** it has been seen refusing a model and accepting one.
+
+### Prognostic score
+- **What it is:** one number per user: the predicted chance of the outcome with no ad, learned from holdout users only.
+- **Job here:** the stricter randomization check compares the two groups on this score. A gap means the ad group had a head start, and the plain comparison gives the ad credit for it.
+
+### Early stopping and patience
+- **What it is:** the model adds small trees one at a time and tests itself on held-back users after each. **Patience** is how many trees in a row may fail to help before it stops.
+- **Met here:** with settings chosen for a common outcome, every model predicting conversions stopped at exactly its patience (10 trees), which means no tree ever helped.
+
+### Settings for a rare outcome
+- **The problem:** a tree's final group of users (a leaf) of 200 holds less than one conversion on average, so each tree fits single lucky users.
+- **The settings:** larger leaves (5,000 users), simpler trees, smaller learning steps, more trees allowed, more patience.
+- **Result here:** the same models built 348 to 600 trees and ranked users about 40 to 57% better.
+
+### Portable stations
+- **What it is:** each station is a plain script that reads folders and writes folders, and every folder is an argument.
+- **Why it mattered:** the same script runs on a laptop for free and in a SageMaker job, and the train station could move from a Training job to a Processing job without changing the script's logic.

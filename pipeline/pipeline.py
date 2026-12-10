@@ -1,7 +1,7 @@
 """
 The pipeline: five stations in a fixed order, with a gate.
 
-    Prepare (Processing job) -> Train (Training job) -> Grade (Processing job)
+    Prepare (Processing job) -> Train (Processing job, see TRAIN_ON) -> Grade (Processing job)
         -> Gate (Condition step) --yes--> Register (Model Registry)
                                  --no---> the run ends, nothing is registered
 
@@ -46,7 +46,16 @@ AWS_PROFILE = "portfolio"
 REGION = "us-west-2"
 PIPELINE_NAME = "aie-uplift-training"
 SKLEARN_VERSION = "1.4-2"            # AWS's ready-made scikit-learn image
-INSTANCE_TYPE = "ml.m5.xlarge"       # 4 processors, 16 GB of memory
+INSTANCE_TYPE = "ml.t3.xlarge"       # 4 processors, 16 GB of memory. The job machine this account may use today.
+SERVING_INSTANCE = "ml.m5.xlarge"    # only a label on the registered model: "this model can be served on this size"
+
+# Which kind of SageMaker job runs the TRAIN station.
+#   "processing"  a Processing job runs train.py. Used now: this new account has machines
+#                 for Processing jobs, and AWS declined the request for Training job machines.
+#   "training"    a Training job runs train.py. The textbook choice. Switch to it by changing
+#                 this one word once AWS grants a Training job machine (set INSTANCE_TYPE to match).
+# The script, the data and the result are identical either way. Only the wrapper differs.
+TRAIN_ON = "processing"
 MAX_RUNTIME_SECONDS = 1800           # hard stop per job: 30 minutes
 POLL_SECONDS = 20
 
@@ -164,25 +173,43 @@ def build_pipeline(out: dict, boto_session):
     prepared = prepare.properties.ProcessingOutputConfig.Outputs
 
     # ---- station 2: TRAIN ----
-    trainer = ModelTrainer(
-        training_image=image, role=role, sagemaker_session=session, base_job_name="aie-train",
-        source_code=SourceCode(source_dir="pipeline", entry_script="train.py"),
-        compute=Compute(instance_type=INSTANCE_TYPE, instance_count=1, volume_size_in_gb=30),
-        stopping_condition=StoppingCondition(max_runtime_in_seconds=MAX_RUNTIME_SECONDS),
-        output_data_config=OutputDataConfig(s3_output_path=f"{base}/models"),
-        hyperparameters={"learner": learner, "outcome": outcome, "settings": settings},
-        input_data_config=[
-            InputData(channel_name="train", data_source=prepared["train"].S3Output.S3Uri),
-            InputData(channel_name="lib", data_source=lib_uri),
-        ],
-    )
-    train = TrainingStep(name="Train", step_args=trainer.train())
-    model_file = train.properties.ModelArtifacts.S3ModelArtifacts
+    if TRAIN_ON == "processing":
+        # train.py runs inside a Processing job. --pack-model makes it write model.tar.gz itself.
+        train_args = processor("aie-train").run(
+            code="pipeline/train.py",
+            inputs=[s3_in("train", prepared["train"].S3Output.S3Uri, "/opt/ml/processing/input/train"),
+                    s3_in("lib", lib_uri, "/opt/ml/processing/input/lib")],
+            outputs=[s3_out("model", "/opt/ml/processing/output/model")],
+            arguments=["--train-dir", "/opt/ml/processing/input/train",
+                       "--model-dir", "/opt/ml/processing/output/model",
+                       "--lib-dir", "/opt/ml/processing/input/lib",
+                       "--learner", learner, "--outcome", outcome, "--settings", settings, "--pack-model"],
+        )
+        train = ProcessingStep(name="Train", step_args=train_args)
+        model_folder = train.properties.ProcessingOutputConfig.Outputs["model"].S3Output.S3Uri
+        model_for_grading = model_folder                                         # folder holding model.joblib
+        model_file = Join(on="/", values=[model_folder, "model.tar.gz"])        # packed file for the registry
+    else:
+        trainer = ModelTrainer(
+            training_image=image, role=role, sagemaker_session=session, base_job_name="aie-train",
+            source_code=SourceCode(source_dir="pipeline", entry_script="train.py"),
+            compute=Compute(instance_type=INSTANCE_TYPE, instance_count=1, volume_size_in_gb=30),
+            stopping_condition=StoppingCondition(max_runtime_in_seconds=MAX_RUNTIME_SECONDS),
+            output_data_config=OutputDataConfig(s3_output_path=f"{base}/models"),
+            hyperparameters={"learner": learner, "outcome": outcome, "settings": settings},
+            input_data_config=[
+                InputData(channel_name="train", data_source=prepared["train"].S3Output.S3Uri),
+                InputData(channel_name="lib", data_source=lib_uri),
+            ],
+        )
+        train = TrainingStep(name="Train", step_args=trainer.train())
+        model_file = train.properties.ModelArtifacts.S3ModelArtifacts            # SageMaker packed it already
+        model_for_grading = model_file
 
     # ---- station 3: GRADE ----
     grade_args = processor("aie-grade").run(
         code="pipeline/evaluate.py",
-        inputs=[s3_in("model", model_file, "/opt/ml/processing/input/model"),
+        inputs=[s3_in("model", model_for_grading, "/opt/ml/processing/input/model"),
                 s3_in("val", prepared["val"].S3Output.S3Uri, "/opt/ml/processing/input/val"),
                 s3_in("lib", lib_uri, "/opt/ml/processing/input/lib")],
         outputs=[s3_out("evaluation", "/opt/ml/processing/output/evaluation")],
@@ -198,7 +225,7 @@ def build_pipeline(out: dict, boto_session):
     register = ModelStep(name="Register", step_args=builder.register(
         model_package_group_name=out["model_package_group"],
         content_types=["text/csv"], response_types=["text/csv"],
-        inference_instances=[INSTANCE_TYPE], transform_instances=[INSTANCE_TYPE],
+        inference_instances=[SERVING_INSTANCE], transform_instances=[SERVING_INSTANCE],
         approval_status="PendingManualApproval",
         description="Uplift model that cleared the gate: really better than the response model after reweighting.",
         customer_metadata_properties={"learner": learner, "outcome": outcome, "settings": settings},

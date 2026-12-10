@@ -119,10 +119,14 @@ data "aws_iam_policy_document" "sagemaker_permissions" {
   }
 
   # --- Registry: add model versions to THIS project's shelf only ---
+  # CreateModelPackageGroup is here because the pipeline's Register step always asks
+  # "create the shelf if it is missing" before adding a version, even when the shelf
+  # exists already. Without it the step is refused. It is limited to this one shelf name.
   statement {
     sid    = "RegisterModelVersions"
     effect = "Allow"
     actions = [
+      "sagemaker:CreateModelPackageGroup",
       "sagemaker:CreateModelPackage", "sagemaker:DescribeModelPackage", "sagemaker:UpdateModelPackage",
       "sagemaker:DescribeModelPackageGroup", "sagemaker:ListModelPackages",
       "sagemaker:AddTags", "sagemaker:ListTags",

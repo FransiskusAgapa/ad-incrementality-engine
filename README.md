@@ -4,7 +4,118 @@
 
 Most ad targeting pays for people who would have bought anyway. That spend changes nothing. This engine measures the extra conversions an ad truly causes (its **incrementality**), then scores each user so the budget goes where the ad makes a difference.
 
-**Status:** Day 3 of 7 complete (measurement, cloud foundation, first uplift models). Pipeline, API, and operations follow.
+**Status:** Day 4 of 7 complete (measurement, cloud foundation, uplift models, automated training pipeline). The targeting API, CI/CD, and operations follow.
+
+**At a glance**
+- **The ad works, less than a plain comparison says.** Corrected effect on visits: +0.77 points. The plain comparison overstated it by 26%.
+- **An uplift model beats "target the most active users" on visits,** with a 95% interval that excludes zero, on a laptop and again on SageMaker.
+- **On conversions it does not,** and five experiments show why and what the simpler choice is.
+- **A SageMaker pipeline retrains and grades the model, and a gate decides whether it is recorded.** The gate has said both no and yes.
+- **Idle cost is $0.** One command removes every resource, one command rebuilds it from code.
+
+---
+
+## Automated training pipeline (Day 4)
+
+The hand-run steps of Day 3 became a pipeline: the same steps, in the same order, every time, with a written rule that decides whether the model is recorded.
+
+```
+  S3 curated/build/ (11.2 million users)
+        |
+        v
+  [1 PREPARE]  -->  [2 TRAIN]  -->  [3 GRADE]  -->  [4 GATE]  --yes-->  [5 REGISTER]
+   Processing job    Processing job  Processing job   Condition step      Model Registry
+   process.py        train.py        evaluate.py      reads one number    aie-uplift-models
+   cut train and     fit learner,    Qini, intervals, from                version, metrics,
+   graded sets       benchmark,      reweighting      evaluation.json     PendingManualApproval
+                     group model                          |
+                                                          no --> run ends, nothing is recorded
+
+  Conductor: SageMaker Pipelines (pipeline "aie-uplift-training", defined in pipeline/pipeline.py)
+  Machine:   ml.t3.xlarge, one at a time, billed only while a job runs
+```
+
+### The gate
+
+- **The number:** `gate.margin_ci_low`. It is the low end of the 95% interval of (uplift learner's Qini minus the response model's Qini), after reweighting.
+- **The rule:** register only if that number is at least the pass mark (`QiniBar`, default 0).
+- **In plain words:** the model is recorded only when it is really better than "target the most active users", not better by luck.
+
+### Runs on SageMaker
+
+| Run | Data | Learner Qini | Benchmark Qini | Margin, 95% interval | Gate | Registered |
+|---|---|---|---|---|---|---|
+| `ht1y9wqx6a3u` | 5% (100,205 graded users) | 0.3205 | 0.3397 | -0.019 [-0.165, +0.178] | **No** | No, as designed |
+| `628v7g7fmwbh` | Full (1,998,555 graded users) | 0.3341 | 0.2966 | +0.038 [+0.017, +0.061] | Yes | No: the Register step lacked one permission |
+| `x6d2frrplrvb` | Full (1,998,555 graded users) | 0.3341 | 0.2966 | +0.038 [+0.017, +0.061] | **Yes** | **Yes**, version 1 |
+
+- **The gate has been seen saying no and saying yes.** At 5% the interval is too wide to call a winner, so the model is refused. At full size the whole interval is above zero.
+- **The failed run is kept on purpose.** The role is least privilege, so the first real Register step named the one action it was missing (`sagemaker:CreateModelPackageGroup`). That action was added, limited to this project's one registry group, and the next run passed.
+- **Same science, two machines.** The laptop rehearsal of the same three scripts gave a margin interval of [+0.024, +0.068]. The small gap is expected: the SageMaker container runs an older scikit-learn version than the laptop.
+- Evidence: `reports/09_pipeline_runs/` (one file per run, cloud and local).
+
+### A real constraint, and how the design absorbed it
+
+- **The constraint:** the portfolio AWS account is new. AWS declined the request for Training job machines and asked for more account history first. Machines for Processing jobs were available.
+- **The response:** the three stations are plain scripts that read folders and write folders, so the train station runs inside a Processing job instead. The script packs the model file itself (`--pack-model`).
+- **The cost of switching back:** one word. `TRAIN_ON = "processing"` in `pipeline/pipeline.py` becomes `"training"` once a Training job machine is granted. Both paths are in the file.
+- **What did not change:** the data, the scripts, the gate, the registry, the numbers.
+
+### The role the jobs run as (least privilege)
+
+| Allowed | Limited to |
+|---|---|
+| Read data | This project's data bucket |
+| Write files | Only under `pipeline/` in that bucket |
+| Write logs and metrics | SageMaker's own log and metric folders |
+| Pull the container image | Only AWS's scikit-learn image |
+| Start, watch, stop jobs | This account and region |
+| Register model versions | Only the group `aie-uplift-models` |
+| Hand its own role to its jobs (`iam:PassRole`) | Only this role, only to SageMaker |
+
+Defined in [`infra/iam.tf`](infra/iam.tf), with a comment on every statement.
+
+### What it costs
+
+| Item | Cost |
+|---|---|
+| Idle | $0. No endpoint, no notebook, no tracking server. Job logs expire after 7 days. |
+| One 5% run | about $0.03 (about 10 minutes across three jobs) |
+| One full run | about $0.04 (about 10 minutes across three jobs) |
+| All of Day 4 in the cloud | about $0.12 |
+
+Each job has a 30 minute hard stop. `ops\park.ps1` refuses to run while a job is still running, then removes the model versions, the pipeline, and every other resource.
+
+### The conversion question, answered by experiment
+
+Day 3 ended with an open result: on conversions, the simple benchmark beat the uplift models. Five rehearsals of the pipeline stations (run locally, no cloud cost) tested three ideas.
+
+| Experiment | Training users | Learner Qini | Benchmark Qini | Margin, 95% interval | Reading |
+|---|---|---|---|---|---|
+| S-learner | 2 million | 0.0265 | 0.0459 | [-0.028, -0.012] | Benchmark really better |
+| S-learner, more data | 8 million | 0.0171 | 0.0321 | [-0.024, -0.007] | Benchmark really better |
+| T-learner | 8 million | 0.0224 | 0.0321 | [-0.020, +0.002] | Too close to call |
+| X-learner | 8 million | 0.0281 | 0.0321 | [-0.014, +0.007] | Tied |
+| X-learner, settings for a rare outcome | 8 million | **0.0442** | **0.0445** | [-0.0012, +0.0008] | **Tied, and tightly** |
+
+- **Idea 1, more data: rejected.** Four times the users changed nothing.
+- **Idea 2, a different recipe: partly right.** Each step from S to T to X closed about a third of the gap.
+- **Idea 3, the model settings: the real cause.** With settings chosen for visits (about 47 in 1,000 users), every model predicting conversions (about 3 in 1,000) stopped at its first chance, after 10 trees. With larger leaves, smaller steps, and more patience, the same models built 348 to 600 trees, and both the learner and the benchmark improved by about 40 to 57%.
+- **The finding:** with good settings the two rankings are equal. For conversions in this data, the users the ad moves most are nearly the same users who convert anyway.
+- **The decision:** for visits, use the uplift model. For conversions, use the benchmark with the rare-outcome settings: equal ranking, one model instead of four, about 2 minutes to train instead of 50.
+
+### A stricter randomization check
+
+The Day 1 check passed data that Day 3 showed was tilted. The new check ([`scripts/10_randomization_check_v2.py`](scripts/10_randomization_check_v2.py)) asks a better question: do the groups differ on what drives the outcome?
+
+- It learns, from holdout users only, each user's chance of the outcome with no ad (a **prognostic score**), then compares the two groups on that score.
+
+| Outcome | Head start of the ad group with no ad | 95% interval | Share of the plain effect | Day 1 yardstick | New check |
+|---|---|---|---|---|---|
+| Visit | 0.28 points | [0.24, 0.32] | 27% | Pass (0.026, limit 0.10) | **Fail** |
+| Conversion | 0.013 points | [0.005, 0.020] | 11% | Pass (0.006, limit 0.10) | **Fail** |
+
+- Two independent methods now agree on the size of the bias: this check says 27% for visits, and reweighting removed 26%.
 
 ---
 
@@ -73,7 +184,7 @@ What this sentence assumes:
 
 - **On conversions, the response model ranks better than all three uplift learners** (reweighted Qini 0.0459 against 0.0358 for the S-learner, and each difference interval excludes zero).
 - Reason: the learners were trained on visits, and conversions are rare (569 in the graded holdout group).
-- Next step (Day 4): train learners directly on conversions using the 7,185,927 reserve rows, and give each learner the user's own estimated chance of being in the ad group.
+- **Resolved on Day 4:** see "The conversion question, answered by experiment" above. The cause was the model settings, and with good settings the uplift model and the benchmark tie.
 
 ### The correction
 
@@ -218,8 +329,9 @@ Design rule: **if nothing is running, nothing is billed.** Every piece is pay-pe
 | Command | What it does |
 |---|---|
 | `ops\idle_check.ps1` | Read-only. Counts every resource type that bills while idle (expects 0 of each) and reports storage cost. |
-| `ops\park.ps1` | Removes the project's AWS resources. Refuses to run if the local original of the data is missing. |
-| `ops\unpark.ps1` | Rebuilds from Terraform, re-uploads the data, and verifies with the baseline query. |
+| `ops\park.ps1` | Removes the project's AWS resources, including model versions and the saved pipeline. Refuses to run if the local original of the data is missing or a job is still running. |
+| `ops\unpark.ps1` | Rebuilds from Terraform, re-uploads the data, verifies with the baseline query, and saves the pipeline in SageMaker again. |
+| `ops\rehearse_local.ps1` | Runs the three pipeline stations on the local machine at full size. No cloud, no cost. |
 
 A plain-language reference for every AWS service, Terraform concept, and causal ML concept used so far is in [`SERVICES-REFERENCE.md`](SERVICES-REFERENCE.md).
 
@@ -287,15 +399,46 @@ python scripts\09_reweighted_summary.py
 
 ---
 
+## Reproduce Day 4
+
+Local rehearsal, no cloud resources:
+
+```powershell
+python scripts\10_randomization_check_v2.py
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\rehearse_local.ps1
+```
+
+On AWS (needs an account, the `portfolio` profile, and Terraform):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\unpark.ps1
+python pipeline\pipeline.py run --sample-fraction 0.05
+python pipeline\pipeline.py run --sample-fraction 1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\park.ps1
+```
+
+| File | What it does |
+|---|---|
+| `pipeline/process.py` | Station 1. Cuts the build set into a training set and a graded set. `--sample-fraction` shrinks both for cheap test runs. |
+| `pipeline/train.py` | Station 2. Fits the uplift learner, the benchmark, and the guess-the-group model. Dials: `--learner`, `--outcome`, `--settings`. |
+| `pipeline/evaluate.py` | Station 3. Reweighted Qini with intervals, and the gate's number, written to `evaluation.json`. |
+| `pipeline/pipeline.py` | The pipeline definition. `deploy` saves it in SageMaker (free). `run` starts one execution and watches it to the end. |
+| `infra/iam.tf`, `infra/sagemaker.tf` | The job role, the registry group, and log groups with a 7 day expiry. |
+
+Each station runs the same way on a laptop and in a SageMaker job, because every folder is an argument.
+
+---
+
 ## Repository layout
 
 ```
 ad-incrementality-engine/
   scripts/                   numbered Python steps, run in order
+  pipeline/                  the three pipeline stations and the SageMaker pipeline definition
   sql/                       queries run in Athena
-  infra/                     Terraform for this project (buckets, catalog, workgroup)
+  infra/                     Terraform for this project (buckets, catalog, workgroup, job role, registry)
     account-baseline/        Terraform for the whole account (budget alarm), separate state
-  ops/                       idle check, park, unpark
+  ops/                       idle check, park, unpark, local rehearsal
   reports/                   evidence files (tracked in git)
   data/                      downloaded and processed data (not tracked in git)
   models/                    trained model files (not tracked in git, rebuilt by script 07)
@@ -312,7 +455,7 @@ ad-incrementality-engine/
 | 1 | Measurement first: data, randomization check, frozen split, baseline | Done |
 | 2 | Terraform foundation and data lake on AWS, cost guards, park and unpark | Done |
 | 3 | Uplift models v1, scoreboard, reweighting correction | Done |
-| 4 | Automated training pipeline, conversion-specific learners | Next |
-| 5 | "Who to target" API and plain-language explanation layer | |
+| 4 | Automated SageMaker training pipeline with a gate, stricter randomization check, conversion experiments | Done |
+| 5 | "Who to target" API and plain-language explanation layer | Next |
 | 6 | CI/CD, alarms, replay feeder, incident drill | |
 | 7 | Architecture write-up, results, operations notes | |

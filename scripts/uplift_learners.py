@@ -15,11 +15,15 @@ The model inside each recipe is a gradient-boosted tree model from scikit-learn.
 
 from __future__ import annotations
 
+import logging
+import time
+
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
 SEED = 2026
+log = logging.getLogger("learners")
 
 # One place for the settings of the model inside every recipe.
 MODEL_SETTINGS = dict(
@@ -61,6 +65,15 @@ def _regressor(settings: dict | None = None) -> HistGradientBoostingRegressor:
     return HistGradientBoostingRegressor(**(settings or MODEL_SETTINGS))
 
 
+def _fit(model, X, y, label: str):
+    """Fit one model and report progress, so a long fit is never silent."""
+    log.info("   fitting %s on %s users ...", label, f"{len(X):,}")
+    started = time.time()
+    model.fit(X, y)
+    log.info("   %s done: %d trees in %.0f seconds", label, model.n_iter_, time.time() - started)
+    return model
+
+
 class _Recipe:
     """Shared start for the three recipes: remember which settings the models inside should use."""
 
@@ -74,7 +87,7 @@ class SLearner(_Recipe):
     name = "S-learner"
 
     def fit(self, X: pd.DataFrame, t: np.ndarray, y: np.ndarray) -> "SLearner":
-        self.model = _classifier(self.settings).fit(X.assign(treatment=t), y)
+        self.model = _fit(_classifier(self.settings), X.assign(treatment=t), y, "the single model")
         return self
 
     def predict_uplift(self, X: pd.DataFrame) -> np.ndarray:
@@ -93,8 +106,8 @@ class TLearner(_Recipe):
 
     def fit(self, X: pd.DataFrame, t: np.ndarray, y: np.ndarray) -> "TLearner":
         ad, holdout = t == 1, t == 0
-        self.m1 = _classifier(self.settings).fit(X[ad], y[ad])
-        self.m0 = _classifier(self.settings).fit(X[holdout], y[holdout])
+        self.m1 = _fit(_classifier(self.settings), X[ad], y[ad], "M1 (ad group)")
+        self.m0 = _fit(_classifier(self.settings), X[holdout], y[holdout], "M0 (holdout)")
         return self
 
     def predict_uplift(self, X: pd.DataFrame) -> np.ndarray:
@@ -122,16 +135,16 @@ class XLearner(_Recipe):
         ad, holdout = t == 1, t == 0
 
         # Round 1
-        self.m1 = _classifier(self.settings).fit(X[ad], y[ad])
-        self.m0 = _classifier(self.settings).fit(X[holdout], y[holdout])
+        self.m1 = _fit(_classifier(self.settings), X[ad], y[ad], "M1 (ad group)")
+        self.m0 = _fit(_classifier(self.settings), X[holdout], y[holdout], "M0 (holdout)")
 
         # Round 2: fill in each user's missing world with the OTHER group's model
         effect_ad = y[ad] - self.m0.predict_proba(X[ad])[:, 1]
         effect_holdout = self.m1.predict_proba(X[holdout])[:, 1] - y[holdout]
 
         # Round 3
-        self.e1 = _regressor(self.settings).fit(X[ad], effect_ad)
-        self.e0 = _regressor(self.settings).fit(X[holdout], effect_holdout)
+        self.e1 = _fit(_regressor(self.settings), X[ad], effect_ad, "E1 (ad group effects)")
+        self.e0 = _fit(_regressor(self.settings), X[holdout], effect_holdout, "E0 (holdout effects)")
 
         # Round 4 weight. The coin flip gave every user the same chance, so one number serves all.
         self.propensity = float(np.mean(t))

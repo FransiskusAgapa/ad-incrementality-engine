@@ -19,6 +19,7 @@ import logging
 import os
 import subprocess
 import sys
+import tarfile
 import time
 from pathlib import Path
 
@@ -64,6 +65,9 @@ def main() -> None:
     parser.add_argument("--outcome", choices=["visit", "conversion"], default=hyper.get("outcome", "visit"))
     parser.add_argument("--settings", choices=["common", "rare"], default=hyper.get("settings", "common"),
                         help="common = tuned for visits. rare = larger leaves, smaller steps, more patience (for conversions).")
+    parser.add_argument("--pack-model", action="store_true",
+                        help="Also write model.tar.gz, the packed form the Model Registry needs. "
+                             "A Training job packs the model by itself. A Processing job does not, so this flag does it.")
     args, _ = parser.parse_known_args()
 
     add_library_folder(args.lib_dir)
@@ -103,6 +107,11 @@ def main() -> None:
         "ad_group_share": round(float(np.mean(t)), 6),
     }
     (model_dir / "training_report.json").write_text(json.dumps(report, indent=2))
+    if args.pack_model:
+        with tarfile.open(model_dir / "model.tar.gz", "w:gz") as archive:
+            archive.add(model_dir / "model.joblib", arcname="model.joblib")
+            archive.add(model_dir / "training_report.json", arcname="training_report.json")
+        log.info("Packed model.tar.gz for the Model Registry.")
     print("TRAIN DONE:", json.dumps(report))
 
 
