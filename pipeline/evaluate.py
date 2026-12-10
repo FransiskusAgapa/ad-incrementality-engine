@@ -112,7 +112,7 @@ def main() -> None:
     ones = np.ones(len(val))
     evaluation = {
         "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "learner": bundle["learner"].name, "outcome": outcome,
+        "learner": bundle["learner"].name, "outcome": outcome, "settings": bundle.get("settings", "common"),
         "graded_rows": int(len(val)), "bootstrap_rounds": args.n_boot,
         "qini": {
             "model_reweighted": row["model"]["qini"],

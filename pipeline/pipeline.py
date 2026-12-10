@@ -20,6 +20,7 @@ The dials you can turn per run, without editing this file:
     --qini-bar          the gate's pass mark for gate.margin_ci_low (default 0.0)
     --learner           s, t or x
     --outcome           visit or conversion
+    --settings          common (tuned for visits) or rare (tuned for a rare outcome such as conversions)
 
 Names of AWS resources (bucket, role, registry shelf) are read from Terraform's outputs,
 so no account number or address is written in this file.
@@ -131,6 +132,7 @@ def build_pipeline(out: dict, boto_session):
     qini_bar = ParameterFloat(name="QiniBar", default_value=0.0)
     learner = ParameterString(name="Learner", default_value="s", enum_values=["s", "t", "x"])
     outcome = ParameterString(name="Outcome", default_value="visit", enum_values=["visit", "conversion"])
+    settings = ParameterString(name="Settings", default_value="common", enum_values=["common", "rare"])
 
     # Every run writes into its own folder, named by the run's id, so runs never overwrite each other.
     def run_folder(name: str):
@@ -168,7 +170,7 @@ def build_pipeline(out: dict, boto_session):
         compute=Compute(instance_type=INSTANCE_TYPE, instance_count=1, volume_size_in_gb=30),
         stopping_condition=StoppingCondition(max_runtime_in_seconds=MAX_RUNTIME_SECONDS),
         output_data_config=OutputDataConfig(s3_output_path=f"{base}/models"),
-        hyperparameters={"learner": learner, "outcome": outcome},
+        hyperparameters={"learner": learner, "outcome": outcome, "settings": settings},
         input_data_config=[
             InputData(channel_name="train", data_source=prepared["train"].S3Output.S3Uri),
             InputData(channel_name="lib", data_source=lib_uri),
@@ -199,7 +201,7 @@ def build_pipeline(out: dict, boto_session):
         inference_instances=[INSTANCE_TYPE], transform_instances=[INSTANCE_TYPE],
         approval_status="PendingManualApproval",
         description="Uplift model that cleared the gate: really better than the response model after reweighting.",
-        customer_metadata_properties={"learner": learner, "outcome": outcome},
+        customer_metadata_properties={"learner": learner, "outcome": outcome, "settings": settings},
         model_metrics=ModelMetrics(model_quality=ModelQuality(
             statistics=MetricsSource(content_type="application/json", s3_uri=evaluation_uri))),
     ))
@@ -214,7 +216,7 @@ def build_pipeline(out: dict, boto_session):
         else_steps=[],           # no  -> the run ends normally, nothing is recorded
     )
 
-    return Pipeline(name=PIPELINE_NAME, parameters=[sample_fraction, qini_bar, learner, outcome],
+    return Pipeline(name=PIPELINE_NAME, parameters=[sample_fraction, qini_bar, learner, outcome, settings],
                     steps=[prepare, train, grade, gate], sagemaker_session=session)
 
 
@@ -234,11 +236,11 @@ def deploy(out: dict, boto_session) -> None:
 def run(args, out: dict, boto_session) -> None:
     sm = boto_session.client("sagemaker")
     parameters = {"SampleFraction": args.sample_fraction, "QiniBar": args.qini_bar,
-                  "Learner": args.learner, "Outcome": args.outcome}
+                  "Learner": args.learner, "Outcome": args.outcome, "Settings": args.settings}
     started = sm.start_pipeline_execution(
         PipelineName=PIPELINE_NAME,
         PipelineParameters=[{"Name": k, "Value": str(v)} for k, v in parameters.items()],
-        PipelineExecutionDescription=f"sample={args.sample_fraction} bar={args.qini_bar} learner={args.learner} outcome={args.outcome}",
+        PipelineExecutionDescription=f"sample={args.sample_fraction} bar={args.qini_bar} learner={args.learner} outcome={args.outcome} settings={args.settings}",
     )
     arn = started["PipelineExecutionArn"]
     run_id = arn.split("/")[-1]
@@ -294,6 +296,7 @@ def main() -> None:
     runner.add_argument("--qini-bar", type=float, default=0.0)
     runner.add_argument("--learner", choices=["s", "t", "x"], default="s")
     runner.add_argument("--outcome", choices=["visit", "conversion"], default="visit")
+    runner.add_argument("--settings", choices=["common", "rare"], default="common")
     args = parser.parse_args()
 
     # File paths below are written relative to the project folder ("pipeline/process.py").

@@ -34,23 +34,47 @@ MODEL_SETTINGS = dict(
 )
 
 
-def _classifier() -> HistGradientBoostingClassifier:
+# Settings for a RARE outcome (conversions: about 3 users in 1,000 say yes).
+# Why a second set exists: with the settings above, a leaf of 200 users holds less than
+# one conversion on average, so every tree chases single lucky users, the held-back slice
+# never improves, and the model stops at its first chance (10 trees).
+RARE_OUTCOME_SETTINGS = dict(
+    MODEL_SETTINGS,
+    min_samples_leaf=5000,    # a leaf of 5,000 users holds about 10 to 15 conversions: a pattern, not luck
+    max_leaf_nodes=15,        # simpler trees, fewer ways to split on noise
+    learning_rate=0.03,       # smaller steps, so one noisy tree cannot throw the model off
+    max_iter=600,             # smaller steps need more of them
+    n_iter_no_change=30,      # more patience before deciding "no more to learn"
+)
+
+# The dial: pick a set of settings by name.
+SETTINGS_PROFILES = {"common": MODEL_SETTINGS, "rare": RARE_OUTCOME_SETTINGS}
+
+
+def _classifier(settings: dict | None = None) -> HistGradientBoostingClassifier:
     """Predicts the chance of a yes/no outcome."""
-    return HistGradientBoostingClassifier(**MODEL_SETTINGS)
+    return HistGradientBoostingClassifier(**(settings or MODEL_SETTINGS))
 
 
-def _regressor() -> HistGradientBoostingRegressor:
+def _regressor(settings: dict | None = None) -> HistGradientBoostingRegressor:
     """Predicts a number (used by the X-learner's second round)."""
-    return HistGradientBoostingRegressor(**MODEL_SETTINGS)
+    return HistGradientBoostingRegressor(**(settings or MODEL_SETTINGS))
 
 
-class SLearner:
+class _Recipe:
+    """Shared start for the three recipes: remember which settings the models inside should use."""
+
+    def __init__(self, settings: dict | None = None):
+        self.settings = settings or MODEL_SETTINGS
+
+
+class SLearner(_Recipe):
     """ONE model. The treatment flag sits next to the features as one more input."""
 
     name = "S-learner"
 
     def fit(self, X: pd.DataFrame, t: np.ndarray, y: np.ndarray) -> "SLearner":
-        self.model = _classifier().fit(X.assign(treatment=t), y)
+        self.model = _classifier(self.settings).fit(X.assign(treatment=t), y)
         return self
 
     def predict_uplift(self, X: pd.DataFrame) -> np.ndarray:
@@ -62,15 +86,15 @@ class SLearner:
         return {"model": int(self.model.n_iter_)}
 
 
-class TLearner:
+class TLearner(_Recipe):
     """TWO models. M1 learns from the ad group, M0 from the holdout. Uplift = M1 - M0."""
 
     name = "T-learner"
 
     def fit(self, X: pd.DataFrame, t: np.ndarray, y: np.ndarray) -> "TLearner":
         ad, holdout = t == 1, t == 0
-        self.m1 = _classifier().fit(X[ad], y[ad])
-        self.m0 = _classifier().fit(X[holdout], y[holdout])
+        self.m1 = _classifier(self.settings).fit(X[ad], y[ad])
+        self.m0 = _classifier(self.settings).fit(X[holdout], y[holdout])
         return self
 
     def predict_uplift(self, X: pd.DataFrame) -> np.ndarray:
@@ -80,7 +104,7 @@ class TLearner:
         return {"M1 (ad group)": int(self.m1.n_iter_), "M0 (holdout)": int(self.m0.n_iter_)}
 
 
-class XLearner:
+class XLearner(_Recipe):
     """FOUR models, in two rounds.
 
     Round 1  M1 and M0, exactly like the T-learner.
@@ -98,16 +122,16 @@ class XLearner:
         ad, holdout = t == 1, t == 0
 
         # Round 1
-        self.m1 = _classifier().fit(X[ad], y[ad])
-        self.m0 = _classifier().fit(X[holdout], y[holdout])
+        self.m1 = _classifier(self.settings).fit(X[ad], y[ad])
+        self.m0 = _classifier(self.settings).fit(X[holdout], y[holdout])
 
         # Round 2: fill in each user's missing world with the OTHER group's model
         effect_ad = y[ad] - self.m0.predict_proba(X[ad])[:, 1]
         effect_holdout = self.m1.predict_proba(X[holdout])[:, 1] - y[holdout]
 
         # Round 3
-        self.e1 = _regressor().fit(X[ad], effect_ad)
-        self.e0 = _regressor().fit(X[holdout], effect_holdout)
+        self.e1 = _regressor(self.settings).fit(X[ad], effect_ad)
+        self.e0 = _regressor(self.settings).fit(X[holdout], effect_holdout)
 
         # Round 4 weight. The coin flip gave every user the same chance, so one number serves all.
         self.propensity = float(np.mean(t))

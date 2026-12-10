@@ -62,23 +62,29 @@ def main() -> None:
     parser.add_argument("--lib-dir", default=None)
     parser.add_argument("--learner", choices=["s", "t", "x"], default=hyper.get("learner", "s"))
     parser.add_argument("--outcome", choices=["visit", "conversion"], default=hyper.get("outcome", "visit"))
+    parser.add_argument("--settings", choices=["common", "rare"], default=hyper.get("settings", "common"),
+                        help="common = tuned for visits. rare = larger leaves, smaller steps, more patience (for conversions).")
     args, _ = parser.parse_known_args()
 
     add_library_folder(args.lib_dir)
     from sklearn.ensemble import HistGradientBoostingClassifier
-    from uplift_learners import LEARNERS, MODEL_SETTINGS
+    from uplift_learners import LEARNERS, MODEL_SETTINGS, SETTINGS_PROFILES
+
+    settings = SETTINGS_PROFILES[args.settings]
 
     train = read_parquet(Path(args.train_dir) / "train.parquet", FEATURE_COLS + ["treatment", args.outcome])
     X = train[FEATURE_COLS]
     t = train["treatment"].to_numpy()
     y = train[args.outcome].to_numpy()
-    log.info("Training rows: %s | learner=%s | outcome=%s", f"{len(train):,}", args.learner, args.outcome)
+    log.info("Training rows: %s | learner=%s | outcome=%s | settings=%s", f"{len(train):,}", args.learner, args.outcome, args.settings)
 
     started = time.time()
-    learner = LEARNERS[args.learner]().fit(X, t, y)
+    learner = LEARNERS[args.learner](settings).fit(X, t, y)
     log.info("1 of 3 fitted: %s", learner.name)
-    response = HistGradientBoostingClassifier(**MODEL_SETTINGS).fit(X[t == 0], y[t == 0])
+    # The benchmark gets the SAME settings as the learner, so the comparison stays fair.
+    response = HistGradientBoostingClassifier(**settings).fit(X[t == 0], y[t == 0])
     log.info("2 of 3 fitted: response model (holdout users only)")
+    # Being in the ad group is common (85 percent), so this model always uses the common settings.
     group = HistGradientBoostingClassifier(**MODEL_SETTINGS).fit(X, t)
     log.info("3 of 3 fitted: guess-the-group model")
     seconds = round(time.time() - started, 1)
@@ -86,12 +92,14 @@ def main() -> None:
     model_dir = Path(args.model_dir)
     model_dir.mkdir(parents=True, exist_ok=True)
     joblib.dump({"learner": learner, "response": response, "group": group,
-                 "learner_code": args.learner, "outcome": args.outcome, "features": FEATURE_COLS},
+                 "learner_code": args.learner, "outcome": args.outcome, "settings": args.settings,
+                 "features": FEATURE_COLS},
                 model_dir / "model.joblib")
     report = {
         "learner": learner.name, "outcome": args.outcome, "training_rows": int(len(train)),
         "holdout_rows": int((t == 0).sum()), "outcome_events_in_holdout": int(y[t == 0].sum()),
-        "trees_per_model": learner.models_trained(), "fit_seconds": seconds,
+        "settings": args.settings, "trees_per_model": learner.models_trained(),
+        "trees_in_response_model": int(response.n_iter_), "fit_seconds": seconds,
         "ad_group_share": round(float(np.mean(t)), 6),
     }
     (model_dir / "training_report.json").write_text(json.dumps(report, indent=2))
