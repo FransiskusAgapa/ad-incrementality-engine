@@ -1,0 +1,37 @@
+{
+  "created_at_utc": "2026-12-11T19:47:47+00:00",
+  "learner": "S-learner",
+  "outcome": "visit",
+  "settings": "common",
+  "graded_rows": 1998555,
+  "bootstrap_rounds": 200,
+  "qini": {
+    "model_reweighted": 0.33411,
+    "model_ci_low": 0.30804,
+    "model_ci_high": 0.37076,
+    "response_reweighted": 0.29658,
+    "model_plain": 0.39414
+  },
+  "gate": {
+    "rule": "margin_ci_low must be at least the pipeline's qini_bar",
+    "margin": 0.03753,
+    "margin_ci_low": 0.0172,
+    "margin_ci_high": 0.06052
+  },
+  "effect_points": {
+    "plain": 1.0483,
+    "reweighted": 0.7765
+  },
+  "pipeline_run": {
+    "run_id": "wxt0q9gopitf",
+    "status": "Succeeded",
+    "registered": true,
+    "parameters": {
+      "SampleFraction": 1.0,
+      "QiniBar": 0.0,
+      "Learner": "s",
+      "Outcome": "visit",
+      "Settings": "common"
+    }
+  }
+}

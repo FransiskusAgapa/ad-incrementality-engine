@@ -77,6 +77,23 @@ New entries are appended as the build continues.
 - **What it is:** the per-account limits on how many of each resource may run.
 - **Met here:** a new account starts at 0 machines for SageMaker Training jobs, and AWS may decline an increase until the account has history. The pipeline was built to run its train station as a Processing job, where machines were available.
 
+### AWS Lambda
+- **What it is:** a service that runs one function when something calls it, and bills for the time it runs.
+- **Job here:** the function `aie-api` reads the targeting table, does the arithmetic, writes the memo, and checks it.
+- **Good to know:** the function's role may read one file and write its own logs. Nothing else.
+- **Idle cost:** none.
+
+### Amazon API Gateway: HTTP API
+- **What it is:** the front door that gives a function a web address and passes requests to it.
+- **Job here:** two routes, `GET /health` and `POST /plan`, both handed to the Lambda function.
+- **Throttling:** a rate limit (2 requests per second, burst of 5). Requests over the limit are refused with `429` before they reach Lambda, which caps cost.
+- **Idle cost:** none.
+
+### Amazon Bedrock: `Converse`, guardrails
+- **What it is:** a service that offers language models through one API. `Converse` is the operation that sends a message and returns the model's reply. A **guardrail** is a filter placed around the model's input and output.
+- **Job here:** the optional second memo writer. It receives finished numbers and writes sentences around them.
+- **Met here:** a new account can start with a token limit of 0 for a model, so the call is refused. The template writer is the default, and the code checks run on every memo from either writer.
+
 ---
 
 ## Terraform concepts
@@ -125,6 +142,14 @@ New entries are appended as the build continues.
 ### Inline role policy
 - **What it is:** a policy that lives inside one role and is deleted with it.
 - **Used here:** the job role's permissions, so removing the role leaves nothing behind.
+
+### `archive_file` (a data source that makes a zip)
+- **What it is:** Terraform zips local files during `plan`.
+- **Job here:** packs the three serving files into the zip that Lambda runs. When a file changes, the zip's fingerprint changes, and Terraform updates the function.
+
+### `random_password`
+- **What it is:** Terraform generates a random value and keeps it in its state.
+- **Job here:** the API's shared secret. It is marked sensitive, so it is never printed, and state files are never committed.
 
 ---
 
@@ -218,3 +243,31 @@ New entries are appended as the build continues.
 ### Portable stations
 - **What it is:** each station is a plain script that reads folders and writes folders, and every folder is an argument.
 - **Why it mattered:** the same script runs on a laptop for free and in a SageMaker job, and the train station could move from a Training job to a Processing job without changing the script's logic.
+
+---
+
+## Serving and evaluation concepts (Day 5)
+
+### Batch serving
+- **What it is:** answers are worked out ahead of time and saved, and the API looks them up.
+- **Here:** the pipeline saves a 100-row targeting table, and the API reads it. No model machine stays on.
+- **Trade-off:** it cannot score one brand-new user on the spot.
+
+### Targeting table
+- **What it is:** one row per budget share (1% to 100%): the share of the ad's effect kept, a 95% range, and how that compares with random targeting.
+- **Why a range:** the table comes from a sample of users, so each number has uncertainty, and a plan should show it.
+
+### Grounding and the number check
+- **Grounding:** an answer is grounded when every claim in it can be traced to a source.
+- **Here:** code pulls every number out of the memo and confirms it appears in the facts taken from the table. A memo with an unsupported number is not sent.
+
+### Evaluation set
+- **What it is:** a fixed list of questions with rules for what a good answer must contain, graded by code, run the same way every time.
+- **Here:** 18 questions, including traps. Any memo writer, template or language model, must pass the same list.
+
+### Fallback
+- **What it is:** a safe second path used when the first one fails.
+- **Here:** if the language model call fails, or its memo fails a check, the template memo is sent.
+
+### Status codes used
+- `200` answered, `400` bad input, `401` missing or wrong secret, `404` unknown route, `429` over the rate limit, `503` no table published yet.

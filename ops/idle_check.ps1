@@ -43,12 +43,17 @@ Write-Host "--- things that bill by the hour or month just for existing (want 0 
 foreach ($c in $checks) {
     $cmd = $c.Cmd
     $out = & aws @cmd --profile $AwsProfile --region $Region --output text 2>$null
-    if ($LASTEXITCODE -ne 0 -or "$out".Trim() -notmatch '^\d+$') {
+    # A long list comes back from AWS in pages, and the count is printed once per page ("0 0").
+    # So accept one or more whole numbers and add them up.
+    $parts = @("$out".Trim() -split "\s+" | Where-Object { $_ })
+    $bad = @($parts | Where-Object { $_ -notmatch '^\d+$' })
+    if ($LASTEXITCODE -ne 0 -or $parts.Count -eq 0 -or $bad.Count -gt 0) {
         Write-Host ("  {0,-34} could not check" -f $c.Name) -ForegroundColor Yellow
         $unknown++
         continue
     }
-    $n = [int]("$out".Trim())
+    $n = 0
+    foreach ($part in $parts) { $n += [int]$part }
     if ($n -eq 0) {
         Write-Host ("  {0,-34} 0   ok" -f $c.Name) -ForegroundColor Green
     }

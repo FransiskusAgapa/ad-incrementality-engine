@@ -1,0 +1,76 @@
+﻿{
+    "created_at_utc":  "2026-12-11T19:54:35Z",
+    "health":  {
+                   "status":  "ok",
+                   "rows":  100,
+                   "learner":  "S-learner",
+                   "table_created_at_utc":  "2026-12-11T19:51:35+00:00",
+                   "memo_writer":  "template"
+               },
+    "question":  {
+                     "top_percent":  20,
+                     "audience_size":  1000000
+                 },
+    "answer_ms":  178,
+    "answer":  {
+                   "plan":  {
+                                "outcome":  "visit",
+                                "top_percent":  20,
+                                "kept_pct":  89.3,
+                                "ci_low":  83.9,
+                                "ci_high":  95.1,
+                                "shown_ci_low":  83.9,
+                                "shown_ci_high":  95.1,
+                                "random_pct":  20.0,
+                                "times_better_than_random":  4.5,
+                                "ad_volume_cut_pct":  80,
+                                "uplift_points_in_target":  3.463,
+                                "score_threshold":  0.0028873122455522256,
+                                "audience_size":  1000000,
+                                "users_targeted":  200000,
+                                "extra_outcomes_if_everyone":  7765,
+                                "extra_outcomes_kept":  6934,
+                                "extra_outcomes_kept_low":  6515,
+                                "extra_outcomes_kept_high":  7385
+                            },
+                   "memo":  "Plan: show the ad to the top 20% of users ranked by the model. You keep about 89.3% of the extra visits the ad produces (95% range: 83.9% to 95.1%), while showing 80% fewer ads. Random targeting of the same 20% would keep about 20%, so the model\u0027s list is about 4.5 times better. For an audience of 1,000,000 users, that is 200,000 users targeted and about 6,934 extra visits kept (range 6,515 to 7,385), out of about 7,765 from showing the ad to everyone. This assumes every ad shown costs about the same, and that future users behave like the users in the measured experiment. It is an estimate, and real results can differ.",
+                   "memo_writer":  "template",
+                   "memo_checks":  {
+                                       "numbers_match_the_table":  {
+                                                                       "passed":  true,
+                                                                       "unsupported_numbers":  [
+
+                                                                                               ]
+                                                                   },
+                                       "range_is_shown":  {
+                                                              "passed":  true
+                                                          },
+                                       "no_promises":  {
+                                                           "passed":  true,
+                                                           "found":  [
+
+                                                                     ]
+                                                       },
+                                       "all_passed":  true
+                                   },
+                   "fallback_reason":  null,
+                   "assumptions":  [
+                                       "Every ad shown costs about the same, so users not targeted equals ad volume saved.",
+                                       "Measured on one past experiment. Future users are assumed to behave like these users.",
+                                       "A kept_pct slightly above 100 means the remaining users contribute about zero, give or take noise."
+                                   ],
+                   "model":  {
+                                 "learner":  "S-learner",
+                                 "outcome":  "visit",
+                                 "graded_users":  1998555,
+                                 "table_created_at_utc":  "2026-12-11T19:51:35+00:00"
+                             }
+               },
+    "refused_no_secret":  401,
+    "refused_bad_input":  400,
+    "burst_of_20":  {
+                        "answered":  8,
+                        "refused_429":  12,
+                        "other":  0
+                    }
+}

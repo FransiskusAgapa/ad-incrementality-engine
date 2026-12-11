@@ -4,14 +4,102 @@
 
 Most ad targeting pays for people who would have bought anyway. That spend changes nothing. This engine measures the extra conversions an ad truly causes (its **incrementality**), then scores each user so the budget goes where the ad makes a difference.
 
-**Status:** Day 4 of 7 complete (measurement, cloud foundation, uplift models, automated training pipeline). The targeting API, CI/CD, and operations follow.
+**Status:** Day 5 of 7 complete (measurement, cloud foundation, uplift models, automated training pipeline, targeting API). CI/CD and operations follow.
 
 **At a glance**
 - **The ad works, less than a plain comparison says.** Corrected effect on visits: +0.77 points. The plain comparison overstated it by 26%.
 - **An uplift model beats "target the most active users" on visits,** with a 95% interval that excludes zero, on a laptop and again on SageMaker.
 - **On conversions it does not,** and five experiments show why and what the simpler choice is.
 - **A SageMaker pipeline retrains and grades the model, and a gate decides whether it is recorded.** The gate has said both no and yes.
+- **A live API answers "who should we target?"** A request with a budget returns a plan, a 95% range, and a short memo in plain words, in 178 ms. Every number in the memo is checked by code against the model's table before it is sent.
 - **Idle cost is $0.** One command removes every resource, one command rebuilds it from code.
+
+---
+
+## The "who to target" API (Day 5)
+
+The model's ranking became a product a marketer's tool can call: send a budget, get back a plan with a range and a memo in plain words.
+
+```
+  TRAINING SIDE (runs when a model is retrained)            ANSWERING SIDE (runs on each request)
+
+  [4 GATE] --yes--> [5 REGISTER]                            client
+              \                                              |  POST /plan {"top_percent": 20, "audience_size": 1000000}
+               \--> [6 PLAN]                                 v
+                    Processing job, plan.py                 API Gateway (HTTP API)   rate limit: 2 per second, burst 5
+                    scores the graded users,                  |
+                    builds the targeting table                v
+                    with 95% ranges                         Lambda  aie-api
+                         |                                    1. checks the shared secret
+                         v                                    2. reads the table
+                    S3  pipeline/serving/         ------->    3. does the arithmetic in code
+                        targeting_table.json                  4. writes the memo
+                    (100 rows: one per budget share)          5. checks the memo against the table
+```
+
+### Why the model is not called on each request
+
+- **The question is about a budget share, and the answer for every share can be worked out once.** The pipeline scores the graded users after training and saves a 100-row table: for each share from 1% to 100%, how much of the ad's effect is kept, with a 95% range.
+- **The API reads that table.** No model runs when a request arrives, so there is no always-on model machine to pay for.
+- **Only a model that cleared the gate can publish a table.** The Plan station sits behind the same gate as Register.
+- **Trade-off:** the API answers "what share of users, and what do we keep", not "score this one new user right now". Scoring single users live needs a model endpoint, which bills by the hour.
+
+### One real request
+
+Request: `{"top_percent": 20, "audience_size": 1000000}`
+
+| Field | Answer |
+|---|---|
+| Users targeted | 200,000 |
+| Extra visits kept | 89.3% (95% range 83.9% to 95.1%) |
+| Ads not shown | 80% |
+| Against random targeting of the same share | about 4.5 times better |
+| Extra visits kept, in people | about 6,934 (range 6,515 to 7,385) of about 7,765 |
+| Time to answer | 178 ms |
+
+The memo returned with it:
+
+> Plan: show the ad to the top 20% of users ranked by the model. You keep about 89.3% of the extra visits the ad produces (95% range: 83.9% to 95.1%), while showing 80% fewer ads. Random targeting of the same 20% would keep about 20%, so the model's list is about 4.5 times better. For an audience of 1,000,000 users, that is 200,000 users targeted and about 6,934 extra visits kept (range 6,515 to 7,385), out of about 7,765 from showing the ad to everyone. This assumes every ad shown costs about the same, and that future users behave like the users in the measured experiment. It is an estimate, and real results can differ.
+
+- The laptop rehearsal of the same table gave 91.8% [87.0%, 96.8%] for the same share. The two ranges overlap. The laptop and the SageMaker container use different versions of the modeling library, so the trained models differ slightly.
+- The pipeline run behind this table (`wxt0q9gopitf`) reproduced the Day 4 run's scores to five decimals (learner 0.33411, benchmark 0.29658, margin interval [0.0172, 0.06052]).
+
+### The memo and its checks
+
+- **All arithmetic happens in code.** The memo writer receives finished numbers and never calculates.
+- **Three checks run on every memo before it is sent** (`serving/checks.py`):
+  - every number in the memo appears in the facts taken from the table,
+  - the 95% range is shown,
+  - no promise words (such as "guaranteed").
+- **Two memo writers sit behind one switch** (`memo_writer` in Terraform):
+  - `template` (the default): fixed sentences filled with the table's numbers.
+  - `bedrock`: a small language model on Amazon Bedrock writes the memo from the same facts. If the call fails, or any check fails, the template memo is sent in its place.
+- **Evaluation set:** 18 fixed questions (8 budget, 4 audience, 6 traps such as a 1% budget whose range dips below zero), graded by code. The template writer passes 18 of 18 on the real table (`reports/11_memo_eval_template.json`). The evaluation caught one real bug in the template before the API existed.
+
+### A real constraint
+
+- This new AWS account has a daily token limit of 0 for every small Bedrock model, so the first Bedrock call was refused.
+- The design absorbs it: the template writer is the default, the Bedrock writer is one variable away, and both are graded by the same 18 questions.
+- **Not yet measured:** the Bedrock writer on live traffic. Its code path is covered by tests with the model call replaced by a stand-in.
+
+### How the API is protected
+
+| Guard | What it does | Seen working (`reports/12_api_demo.json`) |
+|---|---|---|
+| Shared secret in the `x-api-key` header | Requests without it are refused | `401` |
+| Input rules | `top_percent` must be a whole number from 1 to 100 | `400` for 150 |
+| Rate limit (2 per second, burst 5) | Caps how many requests can reach Lambda, which caps cost | 20 quick requests: 8 answered, 12 refused with `429` |
+| Lambda role | May read one file (the table) and write its own logs | |
+| No table, no answer | If no model has cleared the gate since the last rebuild, the API answers `503` | |
+
+- The secret is generated by Terraform and is never printed or committed.
+- **Lever for later:** a shared secret suits a demo. A product with several customers would give each one its own key and usage plan.
+
+### What it costs
+
+- Lambda and the HTTP API bill per request and nothing while idle.
+- Day 5 cloud spend was about $0.05, almost all of it the one pipeline run.
+- `park.ps1` removes the API, the function, and the table with everything else.
 
 ---
 
@@ -429,16 +517,47 @@ Each station runs the same way on a laptop and in a SageMaker job, because every
 
 ---
 
+## Reproduce Day 5
+
+Local, no cloud resources:
+
+```powershell
+python -m unittest discover -s serving\tests
+python serving\run_evals.py --writer template
+```
+
+On AWS:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\unpark.ps1
+python pipeline\pipeline.py run --sample-fraction 1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\demo_api.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File ops\park.ps1
+```
+
+| File | What it does |
+|---|---|
+| `pipeline/plan.py` | Station 6. Scores the graded users and builds the 100-row targeting table with 95% ranges. |
+| `serving/handler.py` | The Lambda function: routes, input rules, the secret check, the arithmetic. |
+| `serving/memo.py` | The two memo writers and the fallback to the template. |
+| `serving/checks.py` | The three checks every memo must pass. |
+| `serving/tests/`, `serving/evals/`, `serving/run_evals.py` | 18 unit tests, 18 evaluation questions, and the grader. |
+| `infra/lambda.tf`, `infra/api.tf` | The function, its role and log group, the HTTP API, its routes and rate limit. |
+| `ops/demo_api.ps1` | Calls the live API five ways and saves the evidence. |
+
+---
+
 ## Repository layout
 
 ```
 ad-incrementality-engine/
   scripts/                   numbered Python steps, run in order
-  pipeline/                  the three pipeline stations and the SageMaker pipeline definition
+  pipeline/                  the pipeline stations and the SageMaker pipeline definition
+  serving/                   the API's code, its checks, tests, and evaluation set
   sql/                       queries run in Athena
-  infra/                     Terraform for this project (buckets, catalog, workgroup, job role, registry)
+  infra/                     Terraform for this project (buckets, catalog, workgroup, job role, registry, API)
     account-baseline/        Terraform for the whole account (budget alarm), separate state
-  ops/                       idle check, park, unpark, local rehearsal
+  ops/                       idle check, park, unpark, local rehearsal, API demo
   reports/                   evidence files (tracked in git)
   data/                      downloaded and processed data (not tracked in git)
   models/                    trained model files (not tracked in git, rebuilt by script 07)
@@ -456,6 +575,6 @@ ad-incrementality-engine/
 | 2 | Terraform foundation and data lake on AWS, cost guards, park and unpark | Done |
 | 3 | Uplift models v1, scoreboard, reweighting correction | Done |
 | 4 | Automated SageMaker training pipeline with a gate, stricter randomization check, conversion experiments | Done |
-| 5 | "Who to target" API and plain-language explanation layer | Next |
-| 6 | CI/CD, alarms, replay feeder, incident drill | |
+| 5 | "Who to target" API, plain-language memo with code checks, evaluation set | Done |
+| 6 | CI/CD, alarms, replay feeder, incident drill | Next |
 | 7 | Architecture write-up, results, operations notes | |
