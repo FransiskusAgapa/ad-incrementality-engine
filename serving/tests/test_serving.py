@@ -48,6 +48,18 @@ class HealthAndRouting(unittest.TestCase):
         self.assertEqual(call("GET /nope")[0], 404)
 
 
+    def test_missing_table_gives_a_clear_503(self):
+        class ClientError(Exception):
+            response = {"Error": {"Code": "NoSuchKey"}}
+
+        def no_table():
+            raise ClientError()
+        with mock.patch.object(handler, "load_table", no_table):
+            status, body = call("GET /health")
+        self.assertEqual(status, 503)
+        self.assertIn("No targeting table", body["error"])
+
+
 class PlanRequests(unittest.TestCase):
     def test_plan_returns_the_table_row(self):
         status, body = call("POST /plan", {"top_percent": 20})

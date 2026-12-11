@@ -120,4 +120,9 @@ def lambda_handler(event: dict, context=None) -> dict:
         return reply(404, {"error": f"No such route: {route}"})
     except Exception as error:  # never leak a stack trace to a caller
         print(f"ERROR {type(error).__name__}: {error}")
+        code = getattr(error, "response", {}).get("Error", {}).get("Code", "")
+        if code in ("NoSuchKey", "AccessDenied"):
+            # The table file is not there yet. The role may read that one file only, so a missing
+            # file can also show up as AccessDenied.
+            return reply(503, {"error": "No targeting table has been published yet. A model must pass the pipeline's gate first."})
         return reply(500, {"error": "The service hit an internal error."})

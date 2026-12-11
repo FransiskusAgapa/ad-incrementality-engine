@@ -65,3 +65,26 @@ variable "log_retention_days" {
   type        = number
   default     = 7
 }
+
+variable "memo_writer" {
+  description = "Who words the plan memo. template = fixed sentences filled by code (free). bedrock = a small model, switched on once the account may call one."
+  type        = string
+  default     = "template"
+
+  validation {
+    condition     = contains(["template", "bedrock"], var.memo_writer)
+    error_message = "memo_writer must be template or bedrock."
+  }
+}
+
+variable "api_rate_limit" {
+  description = "Requests per second the API lets through. Extra requests get a 429. This caps what a stranger could cost."
+  type        = number
+  default     = 2
+}
+
+variable "api_burst_limit" {
+  description = "How many requests may arrive in one short burst before the rate limit applies."
+  type        = number
+  default     = 5
+}

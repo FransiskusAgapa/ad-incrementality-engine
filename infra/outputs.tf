@@ -47,3 +47,19 @@ output "pipeline_s3_uri" {
   description = "Full S3 address of the folder where pipeline runs write outputs."
   value       = "s3://${aws_s3_bucket.data.bucket}/${local.pipeline_prefix}"
 }
+
+output "api_url" {
+  description = "Web address of the who-to-target API."
+  value       = aws_apigatewayv2_api.main.api_endpoint
+}
+
+output "api_function" {
+  description = "Name of the Lambda function behind the API."
+  value       = aws_lambda_function.api.function_name
+}
+
+output "api_token" {
+  description = "Shared secret a caller sends in the x-api-key header. Marked sensitive so Terraform never prints it by accident."
+  value       = random_password.api_token.result
+  sensitive   = true
+}

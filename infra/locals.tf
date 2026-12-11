@@ -24,6 +24,10 @@ locals {
   # (prepared sets, model files, evaluation reports). The job role may write ONLY here.
   pipeline_prefix = "pipeline/"
 
+  # The ONE file the API may read: the newest targeting table from a model that passed the gate.
+  serving_table_key = "${local.pipeline_prefix}serving/targeting_table.json"
+  api_name          = "${local.name_prefix}-api"
+
   # Names shared by iam.tf and sagemaker.tf.
   sagemaker_role_name      = "${local.name_prefix}-sagemaker"
   model_package_group_name = "${local.name_prefix}-uplift-models"

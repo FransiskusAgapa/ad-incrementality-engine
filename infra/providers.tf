@@ -13,6 +13,16 @@ terraform {
       source  = "hashicorp/aws"
       version = ">= 5.0"
     }
+    # Builds a zip file from local files. Used to package the API function's code.
+    archive = {
+      source  = "hashicorp/archive"
+      version = ">= 2.4"
+    }
+    # Generates random values. Used for the API's shared secret, so no secret is ever typed or committed.
+    random = {
+      source  = "hashicorp/random"
+      version = ">= 3.5"
+    }
   }
 }
 
