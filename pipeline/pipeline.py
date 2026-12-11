@@ -2,7 +2,7 @@
 The pipeline: five stations in a fixed order, with a gate.
 
     Prepare (Processing job) -> Train (Processing job, see TRAIN_ON) -> Grade (Processing job)
-        -> Gate (Condition step) --yes--> Register (Model Registry)
+        -> Gate (Condition step) --yes--> Register (Model Registry) + Plan (targeting table for the API)
                                  --no---> the run ends, nothing is registered
 
 This file does two things, chosen by the first word after the file name:
@@ -233,13 +233,28 @@ def build_pipeline(out: dict, boto_session):
             statistics=MetricsSource(content_type="application/json", s3_uri=evaluation_uri))),
     ))
 
+    # ---- station 6: PLAN (also behind the gate) ----
+    # Writes the targeting table twice: once in this run's own folder (history),
+    # once in the fixed "serving" folder the API reads (always the newest approved table).
+    plan_args = processor("aie-plan").run(
+        code="pipeline/plan.py",
+        inputs=[s3_in("model", model_for_grading, "/opt/ml/processing/input/model"),
+                s3_in("val", prepared["val"].S3Output.S3Uri, "/opt/ml/processing/input/val"),
+                s3_in("lib", lib_uri, "/opt/ml/processing/input/lib")],
+        outputs=[s3_out("plan", "/opt/ml/processing/output/plan"),
+                 ProcessingOutput(output_name="serving", s3_output=ProcessingS3Output(
+                     s3_uri=f"{base}/serving", local_path="/opt/ml/processing/output/serving", s3_upload_mode="EndOfJob"))],
+        arguments=["--publish-dir", "/opt/ml/processing/output/serving"],
+    )
+    plan = ProcessingStep(name="Plan", step_args=plan_args)
+
     # ---- station 4: THE GATE ----
     # JsonGet = the finger that points at one number inside the property file.
     gate_number = JsonGet(step_name=grade.name, property_file=report, json_path="gate.margin_ci_low")
     gate = ConditionStep(
         name="Gate",
         conditions=[ConditionGreaterThanOrEqualTo(left=gate_number, right=qini_bar)],
-        if_steps=[register],     # yes -> record the model
+        if_steps=[register, plan],   # yes -> record the model and publish its targeting table
         else_steps=[],           # no  -> the run ends normally, nothing is recorded
     )
 
@@ -310,6 +325,16 @@ def run(args, out: dict, boto_session) -> None:
         print(f"Evaluation saved to: reports\\09_pipeline_runs\\{run_id}.json")
     except Exception as error:  # the run failed before grading, so there is no evaluation file
         print(f"No evaluation file for this run ({type(error).__name__}).")
+    if registered:
+        table_key = f"pipeline/runs/{run_id}/plan/targeting_table.json"
+        table_file = PROJECT_ROOT / "reports" / "09_pipeline_runs" / f"{run_id}_targeting_table.json"
+        try:
+            table_file.write_bytes(boto_session.client("s3").get_object(Bucket=out["data_bucket"], Key=table_key)["Body"].read())
+            row = {r["top_percent"]: r for r in json.loads(table_file.read_text())["rows"]}[20]
+            print(f"TARGETING TABLE: top 20 percent keeps {row['kept_pct']} percent of extra outcomes "
+                  f"(95 percent range {row['ci_low']} to {row['ci_high']}). Saved to reports\\09_pipeline_runs\\{table_file.name}")
+        except Exception as error:
+            print(f"No targeting table for this run ({type(error).__name__}).")
     if status != "Succeeded":
         sys.exit(1)
 

@@ -53,6 +53,10 @@ function Invoke-Rehearsal {
     Invoke-Stage "$Name : TRAIN ($Outcome)" @("pipeline\train.py", "--train-dir", "$base\$DataFolder\train", "--model-dir", $model, "--outcome", $Outcome)
     Invoke-Stage "$Name : GRADE" @("pipeline\evaluate.py", "--model-dir", $model, "--val-dir", "$base\$DataFolder\val", "--output-dir", $evaluation)
     Copy-Item "$evaluation\evaluation.json" "$reports\local_$Name.json" -Force
+    if ($Outcome -eq "visit") {
+        Invoke-Stage "$Name : PLAN (targeting table)" @("pipeline\plan.py", "--model-dir", $model, "--val-dir", "$base\$DataFolder\val", "--output-dir", "$base\$Name\plan")
+        Copy-Item "$base\$Name\plan\targeting_table.json" "reports\10_targeting_table.json" -Force
+    }
 }
 
 Write-Host ""
