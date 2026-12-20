@@ -40,7 +40,7 @@ function Invoke-Stage {
     $watch = [Diagnostics.Stopwatch]::StartNew()
     & $py @Arguments
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "STOPPED at: $Label . Paste the lines above to Claude." -ForegroundColor Red
+        Write-Host "STOPPED at: $Label . The lines above show why." -ForegroundColor Red
         exit 1
     }
     Write-Host ("    finished in {0:N1} minutes" -f $watch.Elapsed.TotalMinutes)

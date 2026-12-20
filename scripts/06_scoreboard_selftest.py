@@ -105,7 +105,7 @@ def main() -> None:
     for label, ok in checks:
         print(f"  [{'PASS' if ok else 'FAIL'}] {label}")
     passed = all(ok for _, ok in checks)
-    print(f"\nVERDICT: {'PASS: the scoreboard can be trusted to grade real models' if passed else 'FAIL: paste this to Claude before going on'}")
+    print(f"\nVERDICT: {'PASS: the scoreboard can be trusted to grade real models' if passed else 'FAIL: fix the scoreboard before grading any model'}")
     print(f"Chart saved to: {FIGURE}")
     print("======================================================\n")
 

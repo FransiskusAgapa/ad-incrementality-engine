@@ -84,7 +84,7 @@ $code = $LASTEXITCODE
 Pop-Location
 
 if ($code -ne 0) {
-    Write-Host "STOPPED at terraform destroy: paste the error above to Claude." -ForegroundColor Red
+    Write-Host "STOPPED at terraform destroy: the error above shows why. Nothing more was removed." -ForegroundColor Red
     exit 1
 }
 

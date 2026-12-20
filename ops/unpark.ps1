@@ -35,7 +35,7 @@ Push-Location $infra
 terraform apply -auto-approve -input=false
 if ($LASTEXITCODE -ne 0) {
     Pop-Location
-    Write-Host "STOPPED at step 1 (terraform apply): paste the error above to Claude." -ForegroundColor Red
+    Write-Host "STOPPED at step 1 (terraform apply): the error above shows why." -ForegroundColor Red
     exit 1
 }
 $uri = terraform output -raw build_s3_uri
@@ -53,7 +53,7 @@ Write-Host ""
 Write-Host "Step 2 of 4: upload build_full.parquet"
 aws s3 cp $localData "${uri}build_full.parquet" --profile $AwsProfile
 if ($LASTEXITCODE -ne 0) {
-    Write-Host "STOPPED at step 2 (upload): paste the error above to Claude." -ForegroundColor Red
+    Write-Host "STOPPED at step 2 (upload): the error above shows why." -ForegroundColor Red
     exit 1
 }
 
@@ -63,7 +63,7 @@ Write-Host "Step 3 of 4: verify with the baseline query"
 $sql = (Get-Content $sqlFile -Raw).Trim()
 $q = aws athena start-query-execution --query-string $sql --work-group $wg --query-execution-context "Database=$db" --profile $AwsProfile --query QueryExecutionId --output text
 if (-not $q) {
-    Write-Host "STOPPED at step 3: the query did not start. Paste the error above to Claude." -ForegroundColor Red
+    Write-Host "STOPPED at step 3: the query did not start. The error above shows why." -ForegroundColor Red
     exit 1
 }
 
@@ -94,7 +94,7 @@ $pipelineFile = Join-Path $root "pipeline\pipeline.py"
 if ((Test-Path $py) -and (Test-Path $pipelineFile)) {
     & $py $pipelineFile deploy
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "STOPPED at step 4 (deploy): paste the error above to Claude. Steps 1 to 3 succeeded." -ForegroundColor Red
+        Write-Host "STOPPED at step 4 (deploy): the error above shows why. Steps 1 to 3 succeeded." -ForegroundColor Red
         exit 1
     }
 }

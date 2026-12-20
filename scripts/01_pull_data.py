@@ -148,7 +148,7 @@ def convert_and_sample() -> None:
     if total_rows == EXPECTED_ROWS:
         log.info("Row count check PASSED: %s rows, matches what Criteo publishes", f"{total_rows:,}")
     else:
-        log.warning("Row count check: got %s rows, Criteo publishes %s. Tell Claude before going further.",
+        log.warning("Row count check: got %s rows, Criteo publishes %s. Find out why before going further.",
                     f"{total_rows:,}", f"{EXPECTED_ROWS:,}")
 
 

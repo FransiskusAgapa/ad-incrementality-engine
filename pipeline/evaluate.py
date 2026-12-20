@@ -128,6 +128,14 @@ def main() -> None:
     binding = min(against, key=lambda label: against[label]["margin_ci_low"])
     margin, margin_low, margin_high = (against[binding][k] for k in ("margin", "margin_ci_low", "margin_ci_high"))
 
+    # Which library versions produced these numbers. The laptop and the cloud container differ,
+    # and a model file only reloads reliably under the versions that wrote it.
+    import platform
+    import pyarrow
+    import sklearn
+    environment = {"python": platform.python_version(), "scikit_learn": sklearn.__version__, "numpy": np.__version__,
+                   "pandas": pd.__version__, "pyarrow": pyarrow.__version__, "joblib": joblib.__version__}
+
     ones = np.ones(len(val))
     evaluation = {
         "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -152,6 +160,7 @@ def main() -> None:
             "plain": round(effect_points(y, t, ones), 4),
             "reweighted": round(effect_points(y, t, weights), 4),
         },
+        "environment": environment,
     }
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)

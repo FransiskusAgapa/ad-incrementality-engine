@@ -113,7 +113,7 @@ if ($pass) {
     Write-Host "API DEMO PASSED: real answer returned, bad requests refused. Evidence: reports\12_api_demo.json" -ForegroundColor Green
 }
 else {
-    Write-Host "API DEMO: something was not as expected. Paste this whole block to Claude." -ForegroundColor Red
+    Write-Host "API DEMO FAILED: a call did not return what it should. Compare the statuses above with the expected ones." -ForegroundColor Red
     exit 1
 }
 Write-Host "==============================================="

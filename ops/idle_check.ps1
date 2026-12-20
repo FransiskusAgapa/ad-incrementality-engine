@@ -96,10 +96,10 @@ if ($billing -eq 0 -and $unknown -eq 0) {
     Write-Host "VERDICT: PASS. Nothing in this account and region bills by the hour." -ForegroundColor Green
 }
 elseif ($billing -eq 0) {
-    Write-Host "VERDICT: PASS WITH GAPS. Nothing found billing, but $unknown check(s) could not run. Paste this to Claude." -ForegroundColor Yellow
+    Write-Host "VERDICT: PASS WITH GAPS. Nothing found billing, but $unknown check(s) could not run. Rerun, and treat a repeat as unknown, not as safe." -ForegroundColor Yellow
 }
 else {
-    Write-Host "VERDICT: REVIEW. $billing resource(s) bill while idle. Paste this to Claude." -ForegroundColor Red
+    Write-Host "VERDICT: REVIEW. $billing resource(s) bill while idle. Remove them, or run ops\park.ps1." -ForegroundColor Red
 }
 Write-Host "============================================"
 Write-Host ""

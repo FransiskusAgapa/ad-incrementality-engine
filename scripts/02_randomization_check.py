@@ -103,7 +103,7 @@ def main() -> None:
     print(f"Check 2 result: {'PASS' if auc_ok else 'REVIEW'}")
 
     verdict = "PASS: the groups look like a fair coin flip" if (all_balanced and auc_ok) \
-        else "REVIEW: the groups differ somewhere. Paste this to Claude before Step 7."
+        else "REVIEW: the groups differ somewhere. Find out why before Step 7."
     print(f"\nVERDICT: {verdict}")
     print(f"Saved table to: {OUT_CSV}")
     print("=====================================================\n")

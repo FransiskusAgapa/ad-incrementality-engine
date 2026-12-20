@@ -114,7 +114,7 @@ def main() -> None:
     for col in ["rows", "holdout_rows", "holdout_visits", "holdout_conversions"]:
         table[col] = table[col].map(lambda v: f"{int(v):,}")
     print(table.T.to_string())
-    print(f"\nRows that appear in BOTH sets: {overlap}  ({'OK' if overlap == 0 else 'PROBLEM, tell Claude'})")
+    print(f"\nRows that appear in BOTH sets: {overlap}  ({'OK' if overlap == 0 else 'PROBLEM, the two sets must not share rows'})")
     print(f"Build rows left in reserve:    {manifest['rows_left_in_reserve']:,}")
     print(f"Manifest saved to: {MANIFEST}")
     print("===========================================================\n")

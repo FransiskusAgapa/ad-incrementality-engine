@@ -151,7 +151,7 @@ def main() -> None:
     table = pd.DataFrame({name: info for name, info in manifest["sets"].items()}).T.drop(columns="file")
     table["rows"] = table["rows"].map(lambda v: f"{int(v):,}")
     print(table.to_string())
-    print(f"\nBuild + replay = source rows?  {'YES' if rows_ok else 'NO, tell Claude'}"
+    print(f"\nBuild + replay = source rows?  {'YES' if rows_ok else 'NO, stop and find out why'}"
           f"  ({build_tally.rows:,} + {replay_tally.rows:,} = {build_tally.rows + replay_tally.rows:,})")
     print(f"Replay share: {100 * replay_tally.rows / total_rows:.2f}%")
     print(f"Manifest saved to: {MANIFEST}")
