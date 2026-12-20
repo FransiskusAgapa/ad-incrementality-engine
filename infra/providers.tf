@@ -10,8 +10,10 @@ terraform {
     # A "provider" is the plugin that knows how to talk to one platform.
     # This one talks to AWS. It is downloaded by `terraform init`.
     aws = {
-      source  = "hashicorp/aws"
-      version = ">= 5.0"
+      source = "hashicorp/aws"
+      # "~> 6.0" means any 6.x release, never 7. A new major version can change how
+      # resources behave, so it should arrive by choice, not by surprise.
+      version = "~> 6.0"
     }
     # Builds a zip file from local files. Used to package the API function's code.
     archive = {
@@ -32,7 +34,7 @@ provider "aws" {
   region  = var.aws_region
 
   # SAFETY WALL: Terraform refuses to do anything unless the login
-  # lands in exactly this account. A wrong profile cannot touch AdTrustIQ.
+  # lands in exactly this account. A wrong profile cannot touch any other account.
   allowed_account_ids = [var.portfolio_account_id]
 
   # TAG EVERYTHING: written once here, stamped on every resource

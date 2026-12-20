@@ -13,19 +13,30 @@ nothing while idle.
 Where the table comes from:
     in AWS      S3, at TABLE_BUCKET / TABLE_KEY (the fixed "serving" location)
     on a laptop a local file named by TABLE_FILE (used by the tests)
+
+Who may call POST /plan:
+    only a caller that sends the shared secret in the x-api-key header.
+    If the secret was never set on the function, EVERY request is refused (the API "fails closed").
 """
 
+import hmac
 import json
 import os
+import time
 
 import memo as memo_writer
 
-_TABLE = None   # kept between calls while the function stays warm, so S3 is read once
+# The table is kept between calls while the function stays warm, so S3 is not read on every request.
+# It is read again once the kept copy is older than this, so a newly published table, or a table
+# restored during a rollback, is served within about a minute.
+TABLE_MAX_AGE_SECONDS = int(os.environ.get("TABLE_MAX_AGE_SECONDS", "60"))
+_TABLE = None
+_TABLE_READ_AT = 0.0
 
 
 def load_table() -> dict:
-    global _TABLE
-    if _TABLE is None:
+    global _TABLE, _TABLE_READ_AT
+    if _TABLE is None or time.time() - _TABLE_READ_AT > TABLE_MAX_AGE_SECONDS:
         if os.environ.get("TABLE_FILE"):
             with open(os.environ["TABLE_FILE"], encoding="utf-8") as handle:
                 _TABLE = json.load(handle)
@@ -33,6 +44,7 @@ def load_table() -> dict:
             import boto3
             body = boto3.client("s3").get_object(Bucket=os.environ["TABLE_BUCKET"], Key=os.environ["TABLE_KEY"])["Body"].read()
             _TABLE = json.loads(body)
+        _TABLE_READ_AT = time.time()
     return _TABLE
 
 
@@ -73,8 +85,15 @@ def build_facts(table: dict, top_percent: int, audience_size: int | None) -> dic
 
 
 def plan(event: dict) -> dict:
+    # FAIL CLOSED: with no secret configured, nobody gets in. The other choice (let everyone in
+    # when the setting is missing) would turn one deployment mistake into an open API.
     expected = os.environ.get("API_TOKEN")
-    if expected and (event.get("headers") or {}).get("x-api-key") != expected:
+    if not expected:
+        return reply(503, {"error": "The API is not configured yet: no secret is set, so every request is refused."})
+    given = (event.get("headers") or {}).get("x-api-key") or ""
+    # compare_digest takes the same time whether the first or the last character is wrong,
+    # so the response time gives no hint about how much of a guess was right.
+    if not hmac.compare_digest(given.encode(), expected.encode()):
         return reply(401, {"error": "Missing or wrong x-api-key header."})
     try:
         request = json.loads(event.get("body") or "{}")

@@ -5,6 +5,7 @@
 #
 # Each bucket gets the same four parts:
 #   bucket itself -> public access block -> encryption -> lifecycle (auto clean-up)
+# The data bucket gets a fifth: versioning, so a bad targeting table can be rolled back.
 
 # ---------------------------------------------------------------------------
 # 1. DATA bucket
@@ -40,11 +41,30 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
   }
 }
 
-# COST GUARD: big files upload in pieces ("multipart upload"). If an upload is
-# interrupted, the pieces stay behind, invisible, and are billed as storage.
-# This rule deletes abandoned pieces after 1 day.
+# ROLLBACK: versioning keeps every past copy of a file when it is overwritten.
+# The API answers from ONE file in this bucket, the targeting table. Without versioning,
+# a bad table replaces the good one for good. With it, the last good table is one restore away.
+resource "aws_s3_bucket_versioning" "data" {
+  bucket = aws_s3_bucket.data.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+# COST GUARDS, three rules:
+#   1. Big files upload in pieces ("multipart upload"). If an upload is interrupted, the pieces
+#      stay behind, invisible, and are billed as storage. Delete abandoned pieces after 1 day.
+#   2. Every pipeline run writes its outputs into its own folder under pipeline/runs/.
+#      Nothing ever cleaned them up. Delete them after 30 days. The evidence that matters is
+#      copied into the repo's reports/ folder by the run command.
+#   3. Versioning keeps old copies forever unless told otherwise. Delete a past copy 30 days
+#      after it was replaced.
 resource "aws_s3_bucket_lifecycle_configuration" "data" {
   bucket = aws_s3_bucket.data.id
+
+  # Rule 3 is about versions, so versioning must be switched on first.
+  depends_on = [aws_s3_bucket_versioning.data]
 
   rule {
     id     = "abort-incomplete-uploads"
@@ -54,6 +74,30 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 1
+    }
+  }
+
+  rule {
+    id     = "expire-old-run-outputs"
+    status = "Enabled"
+
+    filter {
+      prefix = "${local.pipeline_prefix}runs/"
+    }
+
+    expiration {
+      days = 30
+    }
+  }
+
+  rule {
+    id     = "expire-replaced-copies"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
     }
   }
 }

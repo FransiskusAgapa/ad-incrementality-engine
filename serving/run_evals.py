@@ -34,7 +34,7 @@ def main() -> None:
 
     os.environ["TABLE_FILE"] = args.table
     os.environ["MEMO_WRITER"] = args.writer
-    os.environ.pop("API_TOKEN", None)
+    os.environ["API_TOKEN"] = "local-evaluation"     # the API refuses everyone when no secret is set
     if args.writer == "bedrock":      # every AWS call in this process uses the portfolio login
         os.environ["AWS_PROFILE"] = args.aws_profile
         os.environ.setdefault("AWS_DEFAULT_REGION", "us-west-2")
@@ -45,7 +45,8 @@ def main() -> None:
     results = []
     for case in cases:
         started = time.perf_counter()
-        response = handler.lambda_handler({"routeKey": "POST /plan", "body": json.dumps(case["request"]), "headers": {}})
+        response = handler.lambda_handler({"routeKey": "POST /plan", "body": json.dumps(case["request"]),
+                                           "headers": {"x-api-key": "local-evaluation"}})
         milliseconds = round((time.perf_counter() - started) * 1000, 1)
         body = json.loads(response["body"])
         checks = body.get("memo_checks", {})

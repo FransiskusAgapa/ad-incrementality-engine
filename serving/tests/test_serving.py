@@ -25,7 +25,7 @@ _file = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
 json.dump(TABLE, _file)
 _file.close()
 os.environ["TABLE_FILE"] = _file.name
-os.environ.pop("API_TOKEN", None)
+os.environ["API_TOKEN"] = "test-secret"
 os.environ["MEMO_WRITER"] = "template"
 
 import checks      # noqa: E402
@@ -34,7 +34,9 @@ import memo        # noqa: E402
 
 
 def call(route, body=None, headers=None):
-    response = handler.lambda_handler({"routeKey": route, "body": json.dumps(body) if body is not None else None, "headers": headers or {}})
+    if headers is None:
+        headers = {"x-api-key": "test-secret"}
+    response = handler.lambda_handler({"routeKey": route, "body": json.dumps(body) if body is not None else None, "headers": headers})
     return response["statusCode"], json.loads(response["body"])
 
 
@@ -96,16 +98,34 @@ class PlanRequests(unittest.TestCase):
             self.assertEqual(call("POST /plan", bad)[0], 400, bad)
 
     def test_body_that_is_not_json(self):
-        response = handler.lambda_handler({"routeKey": "POST /plan", "body": "not json", "headers": {}})
+        response = handler.lambda_handler({"routeKey": "POST /plan", "body": "not json", "headers": {"x-api-key": "test-secret"}})
         self.assertEqual(response["statusCode"], 400)
 
-    def test_token_is_required_when_set(self):
-        os.environ["API_TOKEN"] = "secret"
-        try:
-            self.assertEqual(call("POST /plan", {"top_percent": 20})[0], 401)
-            self.assertEqual(call("POST /plan", {"top_percent": 20}, {"x-api-key": "secret"})[0], 200)
-        finally:
+    def test_the_secret_is_required(self):
+        self.assertEqual(call("POST /plan", {"top_percent": 20}, {})[0], 401)                           # no secret sent
+        self.assertEqual(call("POST /plan", {"top_percent": 20}, {"x-api-key": "wrong"})[0], 401)       # wrong secret
+        self.assertEqual(call("POST /plan", {"top_percent": 20}, {"x-api-key": "test-secret"})[0], 200)
+
+    def test_no_secret_configured_refuses_everyone(self):
+        # Fail closed: a function deployed without its secret must not become an open API.
+        with mock.patch.dict(os.environ):
             os.environ.pop("API_TOKEN")
+            self.assertEqual(call("POST /plan", {"top_percent": 20}, {})[0], 503)
+            self.assertEqual(call("POST /plan", {"top_percent": 20}, {"x-api-key": "test-secret"})[0], 503)
+            self.assertEqual(call("POST /plan", {"top_percent": 20}, {"x-api-key": ""})[0], 503)
+
+    def test_a_new_table_is_picked_up_after_the_kept_copy_gets_old(self):
+        changed = dict(TABLE, learner="X-learner")
+        with open(os.environ["TABLE_FILE"], "w", encoding="utf-8") as handle:
+            json.dump(changed, handle)
+        try:
+            self.assertEqual(call("GET /health")[1]["learner"], "S-learner")      # still the kept copy
+            handler._TABLE_READ_AT -= handler.TABLE_MAX_AGE_SECONDS + 1            # pretend a minute went by
+            self.assertEqual(call("GET /health")[1]["learner"], "X-learner")      # read again
+        finally:
+            with open(os.environ["TABLE_FILE"], "w", encoding="utf-8") as handle:
+                json.dump(TABLE, handle)
+            handler._TABLE_READ_AT = 0.0
 
 
 class TheSecondNet(unittest.TestCase):
