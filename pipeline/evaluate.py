@@ -3,12 +3,16 @@ Pipeline station 3, GRADE: score the model on users it never saw, and write the 
 
 What it computes (all on the graded set):
     - each user's reweighting weight, from the guess-the-group model
-    - the Qini coefficient of the uplift learner and of the response model, reweighted,
+    - the Qini coefficient of the uplift learner and of each benchmark, reweighted,
       each with a 95 percent interval (bootstrap)
-    - THE GATE NUMBER: the low end of the 95 percent interval of
-          (uplift learner's Qini  minus  response model's Qini)
-      If that low end is above 0, the uplift learner is really better than
-      "just target the most active users", not better by luck.
+          benchmark A: response model trained on holdout users only
+          benchmark B: response model trained on all rows (same amount of data as the learner)
+    - for each benchmark, the MARGIN: (uplift learner's Qini  minus  the benchmark's Qini),
+      with a 95 percent interval
+    - THE GATE NUMBER: the SMALLEST low end among those margins.
+      The learner must beat EVERY benchmark. If the gate number is above 0, the learner is
+      really better than "just target the most active users", not better by luck,
+      and not better only because it saw more data.
     - the ad's average effect, plain and reweighted
 
 It writes evaluation.json. The pipeline's Condition step reads gate.margin_ci_low from that file.
@@ -102,12 +106,27 @@ def main() -> None:
     weights = np.where(t == 1, overall / chance, (1 - overall) / (1 - chance))
 
     scores = {"model": bundle["learner"].predict_uplift(X), "response": bundle["response"].predict_proba(X)[:, 1]}
+    benchmarks = {"response": "holdout_only"}
+    if "response_all" in bundle:   # model files made before this benchmark existed do not have it
+        scores["response_all"] = bundle["response_all"].predict_proba(X)[:, 1]
+        benchmarks["response_all"] = "all_rows"
     log.info("Bootstrap: %d rounds ...", args.n_boot)
     board, draws = bootstrap_qini(y, t, scores, n_boot=args.n_boot, seed=1, sample_weight=weights, return_draws=True)
     row = {r["model"]: r for r in board.to_dict(orient="records")}
-    margin_draws = draws["model"] - draws["response"]
-    margin_low, margin_high = np.percentile(margin_draws, [2.5, 97.5])
-    margin = row["model"]["qini"] - row["response"]["qini"]
+
+    # One margin per benchmark. The same bootstrap rounds are used for both sides, so the difference is paired.
+    against = {}
+    for key, label in benchmarks.items():
+        low, high = np.percentile(draws["model"] - draws[key], [2.5, 97.5])
+        against[label] = {
+            "benchmark_qini": row[key]["qini"],
+            "margin": round(float(row["model"]["qini"] - row[key]["qini"]), 5),
+            "margin_ci_low": round(float(low), 5),
+            "margin_ci_high": round(float(high), 5),
+        }
+    # The gate uses the hardest benchmark: the one that leaves the smallest low end.
+    binding = min(against, key=lambda label: against[label]["margin_ci_low"])
+    margin, margin_low, margin_high = (against[binding][k] for k in ("margin", "margin_ci_low", "margin_ci_high"))
 
     ones = np.ones(len(val))
     evaluation = {
@@ -118,13 +137,16 @@ def main() -> None:
             "model_reweighted": row["model"]["qini"],
             "model_ci_low": row["model"]["ci_low"], "model_ci_high": row["model"]["ci_high"],
             "response_reweighted": row["response"]["qini"],
+            "response_all_rows_reweighted": row["response_all"]["qini"] if "response_all" in row else None,
             "model_plain": round(qini_coefficient(y, t, scores["model"]), 5),
         },
         "gate": {
-            "rule": "margin_ci_low must be at least the pipeline's qini_bar",
+            "rule": "margin_ci_low must be at least the pipeline's qini_bar, against EVERY benchmark",
+            "binding_benchmark": binding,
             "margin": round(float(margin), 5),
             "margin_ci_low": round(float(margin_low), 5),
             "margin_ci_high": round(float(margin_high), 5),
+            "against": against,
         },
         "effect_points": {
             "plain": round(effect_points(y, t, ones), 4),
@@ -134,7 +156,17 @@ def main() -> None:
     out = Path(args.output_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "evaluation.json").write_text(json.dumps(evaluation, indent=2))
-    print("GRADE DONE:", json.dumps(evaluation["gate"]), "| model Qini (reweighted):", evaluation["qini"]["model_reweighted"])
+    print("")
+    print("LEARNER AGAINST EACH BENCHMARK (Qini, reweighted)")
+    print(f"  learner ({bundle['learner'].name}): {row['model']['qini']}")
+    for label, a in against.items():
+        verdict = "learner wins" if a["margin_ci_low"] > 0 else ("benchmark wins" if a["margin_ci_high"] < 0 else "too close to call")
+        print(f"  benchmark {label:<13} {a['benchmark_qini']}   margin {a['margin']:+.5f}   "
+              f"95% interval [{a['margin_ci_low']:+.5f}, {a['margin_ci_high']:+.5f}]   {verdict}")
+    print(f"  gate uses: {binding}   gate number (margin_ci_low): {evaluation['gate']['margin_ci_low']}")
+    print("")
+    print("GRADE DONE:", json.dumps({k: v for k, v in evaluation["gate"].items() if k != "against"}),
+          "| model Qini (reweighted):", evaluation["qini"]["model_reweighted"])
 
 
 if __name__ == "__main__":

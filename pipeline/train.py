@@ -1,10 +1,14 @@
 """
 Pipeline station 2, TRAIN: fit the models and save them in one file.
 
-Three models are fitted, because the grading station needs all three:
-    1. the UPLIFT LEARNER       ranks users by how much the ad changes them (S, T or X recipe)
-    2. the RESPONSE MODEL       ranks users by how active they are with no ad (the benchmark to beat)
-    3. the GUESS-THE-GROUP MODEL each user's chance of being in the ad group (used for reweighting)
+Four models are fitted, because the grading station needs all four:
+    1. the UPLIFT LEARNER         ranks users by how much the ad changes them (S, T or X recipe)
+    2. the RESPONSE MODEL         ranks users by how active they are with no ad.
+                                  Benchmark A. It learns from holdout users only (about 15 percent of the rows).
+    3. the ALL-ROWS RESPONSE MODEL ranks users by how active they are, ad or no ad.
+                                  Benchmark B. It learns from EVERY row, the same amount of data as the learner,
+                                  so the learner cannot win just by having seen more users.
+    4. the GUESS-THE-GROUP MODEL  each user's chance of being in the ad group (used for reweighting)
 
 Runs the same way on the laptop and in a SageMaker Training job.
 In a Training job, SageMaker puts the data in a channel folder, and whatever this script
@@ -84,18 +88,22 @@ def main() -> None:
 
     started = time.time()
     learner = LEARNERS[args.learner](settings).fit(X, t, y)
-    log.info("1 of 3 fitted: %s", learner.name)
-    # The benchmark gets the SAME settings as the learner, so the comparison stays fair.
+    log.info("1 of 4 fitted: %s", learner.name)
+    # Both benchmarks get the SAME settings as the learner, so the comparison stays fair.
     response = HistGradientBoostingClassifier(**settings).fit(X[t == 0], y[t == 0])
-    log.info("2 of 3 fitted: response model (holdout users only)")
+    log.info("2 of 4 fitted: response model, benchmark A (holdout users only, %s rows)", f"{int((t == 0).sum()):,}")
+    # Benchmark B answers one question: is the learner better, or did it just see more data?
+    # It predicts the outcome from the 12 features alone and never looks at the group.
+    response_all = HistGradientBoostingClassifier(**settings).fit(X, y)
+    log.info("3 of 4 fitted: all-rows response model, benchmark B (%s rows)", f"{len(train):,}")
     # Being in the ad group is common (85 percent), so this model always uses the common settings.
     group = HistGradientBoostingClassifier(**MODEL_SETTINGS).fit(X, t)
-    log.info("3 of 3 fitted: guess-the-group model")
+    log.info("4 of 4 fitted: guess-the-group model")
     seconds = round(time.time() - started, 1)
 
     model_dir = Path(args.model_dir)
     model_dir.mkdir(parents=True, exist_ok=True)
-    joblib.dump({"learner": learner, "response": response, "group": group,
+    joblib.dump({"learner": learner, "response": response, "response_all": response_all, "group": group,
                  "learner_code": args.learner, "outcome": args.outcome, "settings": args.settings,
                  "features": FEATURE_COLS},
                 model_dir / "model.joblib")
@@ -103,7 +111,9 @@ def main() -> None:
         "learner": learner.name, "outcome": args.outcome, "training_rows": int(len(train)),
         "holdout_rows": int((t == 0).sum()), "outcome_events_in_holdout": int(y[t == 0].sum()),
         "settings": args.settings, "trees_per_model": learner.models_trained(),
-        "trees_in_response_model": int(response.n_iter_), "fit_seconds": seconds,
+        "trees_in_response_model": int(response.n_iter_),
+        "all_rows_response_rows": int(len(train)), "trees_in_all_rows_response_model": int(response_all.n_iter_),
+        "fit_seconds": seconds,
         "ad_group_share": round(float(np.mean(t)), 6),
     }
     (model_dir / "training_report.json").write_text(json.dumps(report, indent=2))
