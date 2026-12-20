@@ -38,6 +38,11 @@ output "sagemaker_role_arn" {
   value       = aws_iam_role.sagemaker.arn
 }
 
+output "publisher_role_arn" {
+  description = "Full address (ARN) of the role worn only by the Plan job, the one job allowed to publish the targeting table."
+  value       = aws_iam_role.publisher.arn
+}
+
 output "model_package_group" {
   description = "Name of the model registry shelf."
   value       = aws_sagemaker_model_package_group.main.model_package_group_name

@@ -30,5 +30,6 @@ locals {
 
   # Names shared by iam.tf and sagemaker.tf.
   sagemaker_role_name      = "${local.name_prefix}-sagemaker"
+  publisher_role_name      = "${local.name_prefix}-publisher"
   model_package_group_name = "${local.name_prefix}-uplift-models"
 }

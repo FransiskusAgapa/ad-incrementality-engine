@@ -105,7 +105,7 @@ def check_account(out: dict, boto_session) -> None:
 
 
 def build_pipeline(out: dict, boto_session):
-    """Describe the five stations and how they connect. Nothing runs here."""
+    """Describe the six stations and how they connect. Nothing runs here."""
     from sagemaker.core import image_uris
     from sagemaker.core.processing import ScriptProcessor
     from sagemaker.core.shapes import (MetricsSource, ModelMetrics, ModelQuality, ProcessingInput, ProcessingOutput,
@@ -155,8 +155,8 @@ def build_pipeline(out: dict, boto_session):
         return ProcessingOutput(output_name=name, s3_output=ProcessingS3Output(
             s3_uri=run_folder(name), local_path=local, s3_upload_mode="EndOfJob"))
 
-    def processor(job_name: str) -> ScriptProcessor:
-        return ScriptProcessor(role=role, image_uri=image, command=["python3"], instance_count=1,
+    def processor(job_name: str, job_role: str = role) -> ScriptProcessor:
+        return ScriptProcessor(role=job_role, image_uri=image, command=["python3"], instance_count=1,
                                instance_type=INSTANCE_TYPE, max_runtime_in_seconds=MAX_RUNTIME_SECONDS,
                                base_job_name=job_name, sagemaker_session=session)
 
@@ -226,17 +226,22 @@ def build_pipeline(out: dict, boto_session):
         model_package_group_name=out["model_package_group"],
         content_types=["text/csv"], response_types=["text/csv"],
         inference_instances=[SERVING_INSTANCE], transform_instances=[SERVING_INSTANCE],
-        approval_status="PendingManualApproval",
-        description="Uplift model that cleared the gate: really better than the response model after reweighting.",
+        # THE GATE IS THE APPROVAL. A model is recorded only after the gate's written rule says yes,
+        # so it is recorded as Approved. Recording it as "pending a person's approval" while its
+        # targeting table was already live would describe a review step that does not exist.
+        approval_status="Approved",
+        description="Uplift model that cleared the gate: better than every benchmark after reweighting. Approved by the gate's rule.",
         customer_metadata_properties={"learner": learner, "outcome": outcome, "settings": settings},
         model_metrics=ModelMetrics(model_quality=ModelQuality(
             statistics=MetricsSource(content_type="application/json", s3_uri=evaluation_uri))),
     ))
 
-    # ---- station 6: PLAN (also behind the gate) ----
+    # ---- station 6: PLAN (behind the gate, and only after the model is recorded) ----
     # Writes the targeting table twice: once in this run's own folder (history),
     # once in the fixed "serving" folder the API reads (always the newest approved table).
-    plan_args = processor("aie-plan").run(
+    # This is the ONLY job that wears the publisher role, the one role allowed to write the
+    # serving folder. Every other job is refused there by its own role.
+    plan_args = processor("aie-plan", job_role=out["publisher_role_arn"]).run(
         code="pipeline/plan.py",
         inputs=[s3_in("model", model_for_grading, "/opt/ml/processing/input/model"),
                 s3_in("val", prepared["val"].S3Output.S3Uri, "/opt/ml/processing/input/val"),
@@ -246,7 +251,8 @@ def build_pipeline(out: dict, boto_session):
                      s3_uri=f"{base}/serving", local_path="/opt/ml/processing/output/serving", s3_upload_mode="EndOfJob"))],
         arguments=["--publish-dir", "/opt/ml/processing/output/serving"],
     )
-    plan = ProcessingStep(name="Plan", step_args=plan_args)
+    # depends_on: Plan waits for Register to succeed. If recording the model fails, no table is published.
+    plan = ProcessingStep(name="Plan", step_args=plan_args, depends_on=[register])
 
     # ---- station 4: THE GATE ----
     # JsonGet = the finger that points at one number inside the property file.
@@ -254,7 +260,7 @@ def build_pipeline(out: dict, boto_session):
     gate = ConditionStep(
         name="Gate",
         conditions=[ConditionGreaterThanOrEqualTo(left=gate_number, right=qini_bar)],
-        if_steps=[register, plan],   # yes -> record the model and publish its targeting table
+        if_steps=[register, plan],   # yes -> record the model, THEN publish its targeting table
         else_steps=[],           # no  -> the run ends normally, nothing is recorded
     )
 

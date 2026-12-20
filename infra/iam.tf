@@ -1,13 +1,22 @@
 # iam.tf
-# Job of this file: the ROLE that this project's SageMaker pipeline and jobs run as.
+# Job of this file: the ROLES that this project's SageMaker pipeline and jobs run as.
 #
 # A job is a separate worker, not you. It needs its own badge (an IAM role).
 # A role is made of two policies that answer two different questions:
 #   1. TRUST policy       WHO may wear this badge?        -> the SageMaker service
 #   2. PERMISSION policy  WHAT may the wearer do?         -> only what this project needs
 #
-# One role is used for both the pipeline (the conductor) and the jobs it starts.
-# That keeps Day 4 simple. Splitting them into two roles is a hardening step for later.
+# Two roles:
+#   aie-sagemaker   worn by the pipeline (the conductor) and by the Prepare, Train and Grade jobs.
+#                   It may NOT write the serving folder, the one place the API reads from.
+#   aie-publisher   worn by the Plan job only. It is the one role that may write the serving folder.
+#
+# Why two: the Plan job sits behind the gate. Giving only that job the right to publish means the
+# gate is enforced by permissions, not just by the order of steps. A job that never passed the gate
+# cannot overwrite the table the API serves.
+#
+# Known limit: the pipeline and three of its jobs still share aie-sagemaker, and that role may hand
+# the publisher badge to a job. Splitting the conductor from the jobs is the next hardening step.
 #
 # Nothing in this file costs money. IAM roles and policies are free.
 
@@ -31,17 +40,29 @@ data "aws_iam_policy_document" "sagemaker_trust" {
 
 resource "aws_iam_role" "sagemaker" {
   name               = local.sagemaker_role_name
-  description        = "Worn by the Ad Incrementality Engine pipeline and its Processing and Training jobs."
+  description        = "Worn by the Ad Incrementality Engine pipeline and its Prepare, Train and Grade jobs."
   assume_role_policy = data.aws_iam_policy_document.sagemaker_trust.json
 
   # A hung job cannot hold credentials longer than this. 3600 seconds = 1 hour.
   max_session_duration = 3600
 }
 
+# The publisher role is trusted by the same service: it is worn by a SageMaker job too.
+resource "aws_iam_role" "publisher" {
+  name               = local.publisher_role_name
+  description        = "Worn only by the Plan job. The one role allowed to publish the targeting table the API serves."
+  assume_role_policy = data.aws_iam_policy_document.sagemaker_trust.json
+
+  max_session_duration = 3600
+}
+
 # ---------------------------------------------------------------------------
-# 2. PERMISSION policy: what the wearer may do (least privilege)
+# 2. PERMISSION policies: what each wearer may do (least privilege)
 # ---------------------------------------------------------------------------
-data "aws_iam_policy_document" "sagemaker_permissions" {
+
+# 2a. JOB BASICS: what ANY job needs in order to run. Both roles start from this.
+#     Written once here, then reused below with "source_policy_documents".
+data "aws_iam_policy_document" "job_basics" {
 
   # --- Storage: read the project's data, write only under the pipeline folder ---
   statement {
@@ -103,6 +124,23 @@ data "aws_iam_policy_document" "sagemaker_permissions" {
     resources = ["arn:aws:ecr:${var.aws_region}:*:repository/sagemaker-scikit-learn"]
   }
 
+}
+
+# 2b. PIPELINE AND JOBS role: the basics, MINUS the serving folder, PLUS what a conductor needs.
+data "aws_iam_policy_document" "sagemaker_permissions" {
+  # Start from the basics above. Statements written below are added to them.
+  source_policy_documents = [data.aws_iam_policy_document.job_basics.json]
+
+  # --- THE WALL: this role may not write the serving folder. ---
+  # An explicit Deny always wins over an Allow. The basics allow writing anywhere under
+  # the pipeline folder, and this statement carves the serving folder back out.
+  statement {
+    sid       = "MayNotPublishTheServingTable"
+    effect    = "Deny"
+    actions   = ["s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.data.arn}/${local.pipeline_prefix}serving/*"]
+  }
+
   # --- Jobs: the pipeline starts, watches and stops Processing and Training jobs ---
   statement {
     sid    = "RunProcessingAndTrainingJobs"
@@ -137,13 +175,16 @@ data "aws_iam_policy_document" "sagemaker_permissions" {
     ]
   }
 
-  # --- iam:PassRole: the pipeline hands THIS SAME badge to each job it starts.
-  #     Limited two ways: only this one role, and only to the SageMaker service. ---
+  # --- iam:PassRole: the pipeline hands a badge to each job it starts.
+  #     Limited two ways: only this project's two roles, and only to the SageMaker service. ---
   statement {
-    sid       = "HandThisBadgeToItsOwnJobs"
-    effect    = "Allow"
-    actions   = ["iam:PassRole"]
-    resources = ["arn:aws:iam::${local.account_id}:role/${local.sagemaker_role_name}"]
+    sid     = "HandABadgeToItsOwnJobs"
+    effect  = "Allow"
+    actions = ["iam:PassRole"]
+    resources = [
+      "arn:aws:iam::${local.account_id}:role/${local.sagemaker_role_name}",
+      "arn:aws:iam::${local.account_id}:role/${local.publisher_role_name}",
+    ]
 
     condition {
       test     = "StringEquals"
@@ -158,4 +199,13 @@ resource "aws_iam_role_policy" "sagemaker" {
   name   = "${local.name_prefix}-sagemaker-least-privilege"
   role   = aws_iam_role.sagemaker.id
   policy = data.aws_iam_policy_document.sagemaker_permissions.json
+}
+
+# 2c. PUBLISHER role: the basics and nothing more. The basics allow writing under the
+#     pipeline folder, and this role has no Deny on the serving folder, so it can publish.
+#     It cannot start jobs, register models, or hand out badges.
+resource "aws_iam_role_policy" "publisher" {
+  name   = "${local.name_prefix}-publisher-least-privilege"
+  role   = aws_iam_role.publisher.id
+  policy = data.aws_iam_policy_document.job_basics.json
 }
