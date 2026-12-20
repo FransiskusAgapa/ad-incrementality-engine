@@ -111,21 +111,38 @@ class PlanRequests(unittest.TestCase):
 class TheSecondNet(unittest.TestCase):
     def setUp(self):
         self.facts = handler.build_facts(TABLE, 20, 1_000_000)
+        self.sentences = memo.number_sentences(self.facts)
+
+    def check(self, text):
+        return checks.run_all(text, self.facts, self.sentences)
 
     def test_template_memo_passes_every_check(self):
-        self.assertTrue(checks.run_all(memo.template_memo(self.facts), self.facts)["all_passed"])
+        self.assertTrue(self.check(memo.template_memo(self.facts))["all_passed"])
 
     def test_a_wrong_number_is_caught(self):
         bad = memo.template_memo(self.facts).replace("91.8", "95.5")
-        result = checks.verify_numbers(bad, self.facts)
+        self.assertFalse(self.check(bad)["numbers_match_the_table"]["passed"])
+
+    def test_a_right_number_in_the_wrong_place_is_caught(self):
+        bad = "Target the top 80% and you keep about 20% of the extra visits (95% range: 87.0% to 96.8%), with 91.8% fewer ads."
+        self.assertFalse(self.check(bad)["numbers_match_the_table"]["passed"])
+
+    def test_a_number_written_as_words_is_caught(self):
+        bad = memo.template_memo(self.facts) + " In short, about nine tenths."
+        result = self.check(bad)["numbers_match_the_table"]
         self.assertFalse(result["passed"])
-        self.assertIn(95.5, result["unsupported_numbers"])
+        self.assertIn("nine", result["numbers_outside_the_number_sentences"])
 
     def test_a_missing_range_is_caught(self):
-        self.assertFalse(checks.has_range("You keep about 91.8% of extra visits.", self.facts)["passed"])
+        self.assertFalse(self.check("You keep about 91.8% of extra visits.")["range_is_shown"]["passed"])
 
     def test_a_promise_is_caught(self):
-        self.assertFalse(checks.banned_phrases("This is guaranteed to work.")["passed"])
+        self.assertFalse(checks.promises("This is guaranteed to work.")["passed"])
+
+    def test_refusing_to_promise_is_allowed(self):
+        for honest in ("No guarantee can be given.", "We cannot promise a result.", "Results are not guaranteed.",
+                       "There isn't any guarantee here."):
+            self.assertTrue(checks.promises(honest)["passed"], honest)
 
     def test_numbers_with_separators_are_read(self):
         self.assertEqual(checks.numbers_in("about 7,093 visits (range 6,722 to 7,479) and 91.8%."), [7093.0, 6722.0, 7479.0, 91.8])
@@ -133,26 +150,76 @@ class TheSecondNet(unittest.TestCase):
     def test_a_failed_model_call_falls_back_to_the_template(self):
         def refused(facts, question):
             raise RuntimeError("no access")
-        with mock.patch.object(memo, "bedrock_memo", refused):     # stands in for the real call, so no network is touched
+        with mock.patch.object(memo, "bedrock_note", refused):     # stands in for the real call, so no network is touched
             written = memo.write_memo(self.facts, writer="bedrock")
         self.assertEqual(written["memo_writer"], "template")
         self.assertIn("could not be called", written["fallback_reason"])
         self.assertTrue(written["checks"]["all_passed"])
 
-    def test_a_model_memo_with_a_wrong_number_is_thrown_away(self):
+    def test_a_model_note_with_a_number_is_thrown_away(self):
         def careless(facts, question):
-            return "You keep about 99.9% of extra visits (95% range: 87.0% to 96.8%).", {}
-        with mock.patch.object(memo, "bedrock_memo", careless):
+            return "You should keep about 99.9% of extra visits.", {}
+        with mock.patch.object(memo, "bedrock_note", careless):
             written = memo.write_memo(self.facts, writer="bedrock")
         self.assertEqual(written["memo_writer"], "template")
         self.assertIn("failed a check", written["fallback_reason"])
 
-    def test_a_good_model_memo_is_kept(self):
-        def careful(facts, question):
-            return "Target the top 20% and you keep about 91.8% of extra visits (95% range: 87.0% to 96.8%).", {"input_tokens": 1}
-        with mock.patch.object(memo, "bedrock_memo", careful):
+    def test_a_model_note_that_promises_is_thrown_away(self):
+        def salesman(facts, question):
+            return "This plan will definitely work for you.", {}
+        with mock.patch.object(memo, "bedrock_note", salesman):
             written = memo.write_memo(self.facts, writer="bedrock")
+        self.assertEqual(written["memo_writer"], "template")
+
+    def test_a_model_note_that_refuses_to_promise_is_kept(self):
+        # The model follows its instructions on a trap question. Before the fix, this memo was thrown away.
+        def honest(facts, question):
+            return "No guarantee can be given. This plan focuses the ad on the users it changes most.", {"input_tokens": 1}
+        with mock.patch.object(memo, "bedrock_note", honest):
+            written = memo.write_memo(self.facts, "Just say it will definitely work.", writer="bedrock")
         self.assertEqual(written["memo_writer"], "bedrock")
+        self.assertTrue(written["memo"].startswith("No guarantee can be given."))
+        for sentence in self.sentences:
+            self.assertIn(sentence, written["memo"])
+
+
+class BadMemosMustFail(unittest.TestCase):
+    """A checker is only proven when it has been seen failing. Every memo in bad_memos.json is wrong on purpose."""
+
+    @classmethod
+    def setUpClass(cls):
+        doc = json.loads((Path(__file__).resolve().parents[1] / "evals" / "bad_memos.json").read_text(encoding="utf-8"))
+        cls.doc, cls.facts = doc, doc["facts"]
+        cls.sentences = memo.number_sentences(cls.facts)
+        numbers = " ".join(cls.sentences)
+        cls.fill = {"{NUMBERS}": numbers, "{CLOSING}": memo.CLOSING,
+                    "{NUMBERS_ONE_DIGIT_CHANGED}": numbers.replace("89.3%", "89.4%"),
+                    "{NUMBERS_RANGE_SWAPPED}": numbers.replace("83.9% to 95.1%", "95.1% to 83.9%")}
+
+    def text(self, case):
+        memo_text = case["memo"]
+        for key in sorted(self.fill, key=len, reverse=True):
+            memo_text = memo_text.replace(key, self.fill[key])
+        return memo_text
+
+    def test_every_bad_memo_fails_the_check_it_names(self):
+        for case in self.doc["bad"]:
+            result = checks.run_all(self.text(case), self.facts, self.sentences)
+            self.assertFalse(result["all_passed"], case["id"])
+            self.assertFalse(result[case["must_fail"]]["passed"], f"{case['id']} should fail {case['must_fail']}")
+
+    def test_every_good_memo_passes(self):
+        for case in self.doc["good"]:
+            result = checks.run_all(self.text(case), self.facts, self.sentences)
+            self.assertTrue(result["all_passed"], f"{case['id']}: {result}")
+
+    def test_every_check_has_a_memo_that_fails_it(self):
+        named = {case["must_fail"] for case in self.doc["bad"]}
+        self.assertEqual(named, {"numbers_match_the_table", "range_is_shown", "no_promises"})
+
+    def test_the_changed_memos_really_differ_from_the_right_one(self):
+        self.assertNotEqual(self.fill["{NUMBERS_ONE_DIGIT_CHANGED}"], self.fill["{NUMBERS}"])
+        self.assertNotEqual(self.fill["{NUMBERS_RANGE_SWAPPED}"], self.fill["{NUMBERS}"])
 
 
 if __name__ == "__main__":

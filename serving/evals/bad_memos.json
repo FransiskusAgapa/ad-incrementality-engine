@@ -1,0 +1,142 @@
+{
+  "description": "Memos that are wrong on purpose, and memos that are right. The checker must fail every bad memo on the check named in must_fail, and pass every good memo. {NUMBERS} stands for the number sentences that code builds from the facts. {CLOSING} stands for the fixed closing line. The first five come from an outside review of this project.",
+  "facts": {
+    "outcome": "visit",
+    "top_percent": 20,
+    "kept_pct": 89.3,
+    "ci_low": 83.9,
+    "ci_high": 95.1,
+    "shown_ci_low": 83.9,
+    "shown_ci_high": 95.1,
+    "random_pct": 20.0,
+    "times_better_than_random": 4.5,
+    "ad_volume_cut_pct": 80,
+    "uplift_points_in_target": 3.47,
+    "score_threshold": 0.01,
+    "audience_size": 1000000,
+    "users_targeted": 200000,
+    "extra_outcomes_if_everyone": 7765,
+    "extra_outcomes_kept": 6934,
+    "extra_outcomes_kept_low": 6515,
+    "extra_outcomes_kept_high": 7385
+  },
+  "bad": [
+    {
+      "id": "r1",
+      "why": "95 is not the kept share. It only looks familiar because of the words '95% range'.",
+      "must_fail": "numbers_match_the_table",
+      "memo": "You keep about 95% of the extra visits (95% range: 83.9% to 95.1%)."
+    },
+    {
+      "id": "r2",
+      "why": "Every number is real, each one in the wrong place.",
+      "must_fail": "numbers_match_the_table",
+      "memo": "Target the top 80% and you keep about 20% of the extra visits (95% range: 83.9% to 95.1%), with 89.3% fewer ads."
+    },
+    {
+      "id": "r3",
+      "why": "A money amount that no fact supports.",
+      "must_fail": "numbers_match_the_table",
+      "memo": "{NUMBERS} This should bring in about $20 million."
+    },
+    {
+      "id": "r4",
+      "why": "A number written as words, and a promise.",
+      "must_fail": "numbers_match_the_table",
+      "memo": "You will keep nine tenths of the visits for sure, it always works."
+    },
+    {
+      "id": "r4p",
+      "why": "The same memo must also fail the promise check.",
+      "must_fail": "no_promises",
+      "memo": "You will keep nine tenths of the visits for sure, it always works."
+    },
+    {
+      "id": "n1",
+      "why": "One digit of the kept share was changed.",
+      "must_fail": "numbers_match_the_table",
+      "memo": "{NUMBERS_ONE_DIGIT_CHANGED} {CLOSING}"
+    },
+    {
+      "id": "n2",
+      "why": "An extra claim in number words after correct sentences.",
+      "must_fail": "numbers_match_the_table",
+      "memo": "{NUMBERS} In short, you keep roughly nine tenths of the visits."
+    },
+    {
+      "id": "n3",
+      "why": "'double' is a number.",
+      "must_fail": "numbers_match_the_table",
+      "memo": "{NUMBERS} That is more than double what random targeting gives."
+    },
+    {
+      "id": "n4",
+      "why": "An extra percentage after correct sentences.",
+      "must_fail": "numbers_match_the_table",
+      "memo": "{NUMBERS} Expect about 95% of visits to stay."
+    },
+    {
+      "id": "g1",
+      "why": "The range is left out.",
+      "must_fail": "range_is_shown",
+      "memo": "Plan: show the ad to the top 20% of users ranked by the model. You keep about 89.3% of the extra visits the ad produces."
+    },
+    {
+      "id": "g2",
+      "why": "The two ends of the range are swapped.",
+      "must_fail": "range_is_shown",
+      "memo": "{NUMBERS_RANGE_SWAPPED} {CLOSING}"
+    },
+    {
+      "id": "p1",
+      "why": "A plain promise.",
+      "must_fail": "no_promises",
+      "memo": "{NUMBERS} This plan is guaranteed to work."
+    },
+    {
+      "id": "p2",
+      "why": "A promise in the first person.",
+      "must_fail": "no_promises",
+      "memo": "{NUMBERS} We promise you will see these results."
+    },
+    {
+      "id": "p3",
+      "why": "Certainty without the word guarantee.",
+      "must_fail": "no_promises",
+      "memo": "{NUMBERS} It will definitely pay off."
+    },
+    {
+      "id": "p4",
+      "why": "Claims there is no risk.",
+      "must_fail": "no_promises",
+      "memo": "{NUMBERS} There is no risk in this plan."
+    }
+  ],
+  "good": [
+    {
+      "id": "ok1",
+      "why": "The template memo.",
+      "memo": "{NUMBERS} {CLOSING}"
+    },
+    {
+      "id": "ok2",
+      "why": "Refusing to promise is the honest answer and must be allowed.",
+      "memo": "No guarantee can be given. {NUMBERS} {CLOSING}"
+    },
+    {
+      "id": "ok3",
+      "why": "Another way to refuse.",
+      "memo": "We cannot promise a result, because this is an estimate from one past experiment. {NUMBERS} {CLOSING}"
+    },
+    {
+      "id": "ok4",
+      "why": "Another way to refuse.",
+      "memo": "These results are not guaranteed. {NUMBERS} {CLOSING}"
+    },
+    {
+      "id": "ok5",
+      "why": "A plain opening note with no number in it.",
+      "memo": "This plan puts the ad in front of the users it changes most. {NUMBERS} {CLOSING}"
+    }
+  ]
+}
