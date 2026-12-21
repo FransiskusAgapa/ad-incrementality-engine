@@ -52,7 +52,19 @@ An outside reviewer read the repository after Day 5. The review confirmed the me
 ### 4. "18 of 18" proves less than it reads
 
 - The template writer does not read the question, so the six trap questions get the same memo as a normal one. Passing them is not evidence about traps.
-- The evaluation becomes a real test when the model writer runs. The account's Bedrock limit is 0 by default for a new account. A request to lift it is open.
+- The evaluation is a real test only when the model writer runs. So it was run, once, against Amazon Nova Micro (`reports/11_memo_eval_bedrock.json`):
+
+| Measure | Result |
+|---|---|
+| Notes written by the model that passed every check | 17 of 18 |
+| Notes the checker threw away | 1 (a trap question, failed the promise check). The template memo was sent in its place. |
+| Memos that reached the reader with a failed check | 0 |
+| Time per memo, middle value | about 1.8 seconds, against about 1 millisecond for the template |
+
+- **What this shows:** the model followed the no-numbers rule in all 18 notes, and the fallback worked the one time a note was rejected.
+- **What it does not show:** that the notes are good writing. They are safe and somewhat stiff, and most of them add a "no guarantee" line even when nobody asked for one. Code checks cannot grade that. It needs a written standard and a person reading.
+- **A gap this run exposed:** a rejected note is not saved, so the one failure cannot be read afterward to tell a real promise from an honest refusal the checker misjudged. Saving rejected notes is the next change.
+- **Where it ran:** this project's AWS account is new and its Bedrock limit is held at 0. A request to raise it was declined for account history. The run used a separate, older account from a laptop: 19 calls, nothing deployed.
 
 ### 5. The API accepted everyone when its secret was missing
 
@@ -156,7 +168,7 @@ This part was rebuilt on Day 6 after the outside review. The section above expla
 
 - This new AWS account has a daily token limit of 0 for every small Bedrock model, so the first Bedrock call was refused.
 - The design absorbs it: the template writer is the default, the Bedrock writer is one variable away, and both are graded by the same 18 questions.
-- **Not yet measured:** the Bedrock writer on live traffic. Its code path is covered by tests with the model call replaced by a stand-in.
+- **Measured on Day 6:** the Bedrock writer on the 18 evaluation questions, from a laptop (see the review section). **Not yet measured:** the Bedrock writer inside the deployed API.
 
 ### How the API is protected
 
