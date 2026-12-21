@@ -1,17 +1,17 @@
 ﻿{
-    "created_at_utc":  "2026-12-11T19:54:35Z",
+    "created_at_utc":  "2026-12-20T22:46:24Z",
     "health":  {
                    "status":  "ok",
                    "rows":  100,
                    "learner":  "S-learner",
-                   "table_created_at_utc":  "2026-12-11T19:51:35+00:00",
+                   "table_created_at_utc":  "2026-12-20T22:43:32+00:00",
                    "memo_writer":  "template"
                },
     "question":  {
                      "top_percent":  20,
                      "audience_size":  1000000
                  },
-    "answer_ms":  178,
+    "answer_ms":  114,
     "answer":  {
                    "plan":  {
                                 "outcome":  "visit",
@@ -38,9 +38,10 @@
                    "memo_checks":  {
                                        "numbers_match_the_table":  {
                                                                        "passed":  true,
-                                                                       "unsupported_numbers":  [
+                                                                       "number_sentences_missing_or_changed":  0,
+                                                                       "numbers_outside_the_number_sentences":  [
 
-                                                                                               ]
+                                                                                                                ]
                                                                    },
                                        "range_is_shown":  {
                                                               "passed":  true
@@ -63,7 +64,7 @@
                                  "learner":  "S-learner",
                                  "outcome":  "visit",
                                  "graded_users":  1998555,
-                                 "table_created_at_utc":  "2026-12-11T19:51:35+00:00"
+                                 "table_created_at_utc":  "2026-12-20T22:43:32+00:00"
                              }
                },
     "refused_no_secret":  401,

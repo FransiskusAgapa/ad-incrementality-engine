@@ -4,15 +4,89 @@
 
 Most ad targeting pays for people who would have bought anyway. That spend changes nothing. This engine measures the extra conversions an ad truly causes (its **incrementality**), then scores each user so the budget goes where the ad makes a difference.
 
-**Status:** Day 5 of 7 complete (measurement, cloud foundation, uplift models, automated training pipeline, targeting API). CI/CD and operations follow.
+**Status:** Day 6 of 8 complete (measurement, cloud foundation, uplift models, automated training pipeline, targeting API, outside review and fixes). Operations and packaging follow.
 
 **At a glance**
 - **The ad works, less than a plain comparison says.** Corrected effect on visits: +0.77 points. The plain comparison overstated it by 26%.
-- **An uplift model beats "target the most active users" on visits,** with a 95% interval that excludes zero, on a laptop and again on SageMaker.
+- **An uplift model beats "target the most active users" on visits, in a fair test.** The simple approach was retrained on the same 2 million users. It improved, the gap shrank by about a quarter, and the 95% interval still excludes zero, on a laptop and again on SageMaker.
 - **On conversions it does not,** and five experiments show why and what the simpler choice is.
 - **A SageMaker pipeline retrains and grades the model, and a gate decides whether it is recorded.** The gate has said both no and yes.
-- **A live API answers "who should we target?"** A request with a budget returns a plan, a 95% range, and a short memo in plain words, in 178 ms. Every number in the memo is checked by code against the model's table before it is sent.
+- **A live API answers "who should we target?"** A request with a budget returns a plan, a 95% range, and a short memo in plain words, in under 200 ms. Every sentence that holds a number is written by code, and a checker that has been shown failing wrong memos guards the rest.
+- **An outside review found real gaps, and they are fixed in the open.** The findings, the fixes, and the limits that remain are listed in the next section.
 - **Idle cost is $0.** One command removes every resource, one command rebuilds it from code.
+
+---
+
+## Outside review and fixes (Day 6)
+
+An outside reviewer read the repository after Day 5. The review confirmed the measurement habits and found gaps in the benchmark, the memo checks, and the API. Each finding is listed here with what changed.
+
+### 1. The benchmark was at a disadvantage
+
+- **Finding:** the benchmark ("target the most active users") learned from 299,695 no-ad users. The S-learner learned from all 2,000,961. The win could have come from more data, not from the method.
+- **Fix:** a second benchmark trained on every row with the same settings ([`pipeline/train.py`](pipeline/train.py)). The gate now uses whichever benchmark is harder to beat ([`pipeline/evaluate.py`](pipeline/evaluate.py)).
+
+| Run | Learner | Benchmark A (no-ad users only) | Margin over A | Benchmark B (all rows) | Margin over B | 95% interval of margin over B |
+|---|---|---|---|---|---|---|
+| Laptop (`local_visit_2m_two_benchmarks`) | 0.33928 | 0.29484 | +0.04444 | 0.30572 | +0.03356 | [+0.01402, +0.05652] |
+| SageMaker (`gi75ffk79noz`) | 0.33411 | 0.29658 | +0.03753 | 0.30637 | +0.02774 | [+0.00772, +0.05042] |
+
+- **More data did help the simple approach.** Its score rose by about 0.01 in both runs.
+- **About a quarter of the earlier margin was the data advantage** (24% on the laptop, 26% on SageMaker). About three quarters is the method.
+- **The margin still excludes zero in both runs.** The gate number on SageMaker is +0.00772, so the model was recorded. It is a modest edge, and the claim is now a fair one.
+
+### 2. What these numbers can and cannot claim
+
+- **The graded set has been reused.** Early stopping, the choice of settings, the gate, and the targeting table all used the same graded users, so its numbers lean slightly optimistic.
+- **The sealed replay set (2,794,149 users) is the only result no decision has touched.** It is opened on Day 7, once. Nothing is tuned after it is opened.
+
+### 3. The memo checks passed memos that were wrong
+
+- **Finding:** the old check asked whether each number in the memo appeared somewhere in the facts. A memo with real numbers in the wrong places passed. So did "95%" as the kept share, because 95 is always present in "95% range".
+- **Fix:** numbers live only in sentences that code builds ([`serving/memo.py`](serving/memo.py)). A memo passes only if those sentences are present, untouched, and the rest of the memo holds no digits, no number words, and no money amounts ([`serving/checks.py`](serving/checks.py)).
+- **The model's job is now smaller.** It writes a short opening note with no numbers in it. It is not given the numbers.
+- **A file of memos that are wrong on purpose** ([`serving/evals/bad_memos.json`](serving/evals/bad_memos.json)): 15 bad, 5 good, including the reviewer's own test memos. Every bad memo must fail the check it names, and every check has at least one memo that fails it.
+- **A contradiction, fixed:** the model's instructions said "say no guarantee can be given", and the check banned the word "guarantee". An obedient memo would have been thrown away. Promises now fail, and refusing to promise passes.
+- **What the checks still cannot see:** a false statement with no number in it. Meaning needs a guardrail or a person.
+
+### 4. "18 of 18" proves less than it reads
+
+- The template writer does not read the question, so the six trap questions get the same memo as a normal one. Passing them is not evidence about traps.
+- The evaluation becomes a real test when the model writer runs. The account's Bedrock limit is 0 by default for a new account. A request to lift it is open.
+
+### 5. The API accepted everyone when its secret was missing
+
+- **Fix:** it now fails closed. With no secret configured, every request gets `503` ([`serving/handler.py`](serving/handler.py)).
+- The secret is compared in constant time, so response time gives no hint about a guess.
+- The table is reread once a minute, so a newly published or restored table is served without waiting for the function to restart.
+
+### 6. Approval was a label, not a step
+
+- **Finding:** a model was recorded as "pending manual approval" while its table was already live, and any job could overwrite that table.
+- **Fix:** the gate is the approval. A model is recorded as `Approved` because a written rule passed. The table is published only after the model is recorded.
+- **Only one job may publish.** A second role, `aie-publisher`, is worn by the Plan job alone. The shared role has an explicit `Deny` on the serving folder ([`infra/iam.tf`](infra/iam.tf)).
+
+### 7. Storage and versions
+
+- **Bucket versioning is on,** so a bad table can be rolled back. Run outputs and replaced copies expire after 30 days ([`infra/s3.tf`](infra/s3.tf)).
+- **The AWS provider is held to 6.x.**
+- **The registered model is a record, not a deployable unit.** It reloads only under the library versions that wrote it. Every result file now lists them. SageMaker run `gi75ffk79noz`: Python 3.10.20, scikit-learn 1.4.2, numpy 2.1.0, pandas 2.3.2, pyarrow 17.0.0. The laptop runs scikit-learn 1.9.1, which is why laptop and cloud scores differ slightly.
+- One package (`pyarrow`) is installed when a job starts, with no fixed version. It is pinned to the recorded version on Day 7.
+
+### 8. Known limits, stated
+
+| Limit | Why it stands for now |
+|---|---|
+| Terraform state is a local file | One operator. Remote state with locking is the first step for any shared use. |
+| The API secret is one shared value, checked in function code | Fits a demo. Several customers would need a key each. |
+| No alarms on the API or the pipeline | Day 7. |
+| The pipeline and three of its jobs share one role | That role can hand the publisher role to a job. Separating the conductor from the jobs closes it. |
+| Automated tests cover `serving/` only | The scoreboard self-test becomes an automated test on Day 7. |
+| Operations scripts are Windows PowerShell | The Python and Terraform run anywhere. |
+
+### How this project was built
+
+It was built with an AI coding assistant. The measurements, the decisions, the wrong turns, and the corrections are written down here so each one can be checked.
 
 ---
 
@@ -62,19 +136,21 @@ The memo returned with it:
 > Plan: show the ad to the top 20% of users ranked by the model. You keep about 89.3% of the extra visits the ad produces (95% range: 83.9% to 95.1%), while showing 80% fewer ads. Random targeting of the same 20% would keep about 20%, so the model's list is about 4.5 times better. For an audience of 1,000,000 users, that is 200,000 users targeted and about 6,934 extra visits kept (range 6,515 to 7,385), out of about 7,765 from showing the ad to everyone. This assumes every ad shown costs about the same, and that future users behave like the users in the measured experiment. It is an estimate, and real results can differ.
 
 - The laptop rehearsal of the same table gave 91.8% [87.0%, 96.8%] for the same share. The two ranges overlap. The laptop and the SageMaker container use different versions of the modeling library, so the trained models differ slightly.
-- The pipeline run behind this table (`wxt0q9gopitf`) reproduced the Day 4 run's scores to five decimals (learner 0.33411, benchmark 0.29658, margin interval [0.0172, 0.06052]).
+- The pipeline run behind this table (`wxt0q9gopitf`) reproduced the Day 4 run's scores to five decimals (learner 0.33411, benchmark 0.29658, margin interval [0.0172, 0.06052]). The Day 6 run did so again, and returned the same table.
 
 ### The memo and its checks
 
-- **All arithmetic happens in code.** The memo writer receives finished numbers and never calculates.
+This part was rebuilt on Day 6 after the outside review. The section above explains why.
+
+- **All arithmetic happens in code, and code writes every sentence that holds a number.**
 - **Three checks run on every memo before it is sent** (`serving/checks.py`):
-  - every number in the memo appears in the facts taken from the table,
-  - the 95% range is shown,
-  - no promise words (such as "guaranteed").
+  - the code-built number sentences are present, untouched, and nothing else in the memo states a number,
+  - the sentence carrying the 95% range is present,
+  - no promise of a result. Refusing to promise is allowed.
 - **Two memo writers sit behind one switch** (`memo_writer` in Terraform):
-  - `template` (the default): fixed sentences filled with the table's numbers.
-  - `bedrock`: a small language model on Amazon Bedrock writes the memo from the same facts. If the call fails, or any check fails, the template memo is sent in its place.
-- **Evaluation set:** 18 fixed questions (8 budget, 4 audience, 6 traps such as a 1% budget whose range dips below zero), graded by code. The template writer passes 18 of 18 on the real table (`reports/11_memo_eval_template.json`). The evaluation caught one real bug in the template before the API existed.
+  - `template` (the default): the number sentences plus a fixed closing line. It does not read the question.
+  - `bedrock`: a small language model on Amazon Bedrock adds a short opening note with no numbers in it. If the call fails, or any check fails, the template memo is sent in its place.
+- **Evaluation set:** 18 fixed questions (8 budget, 4 audience, 6 traps), graded by code. The template writer passes 18 of 18 on the real table (`reports/11_memo_eval_template.json`), which shows the template is correct and says nothing about traps. The evaluation caught one real bug in the template before the API existed.
 
 ### A real constraint
 
@@ -86,7 +162,7 @@ The memo returned with it:
 
 | Guard | What it does | Seen working (`reports/12_api_demo.json`) |
 |---|---|---|
-| Shared secret in the `x-api-key` header | Requests without it are refused | `401` |
+| Shared secret in the `x-api-key` header | Requests without it are refused. If the secret was never configured, every request is refused with `503`. | `401` |
 | Input rules | `top_percent` must be a whole number from 1 to 100 | `400` for 150 |
 | Rate limit (2 per second, burst 5) | Caps how many requests can reach Lambda, which caps cost | 20 quick requests: 8 answered, 12 refused with `429` |
 | Lambda role | May read one file (the table) and write its own logs | |
@@ -115,7 +191,7 @@ The hand-run steps of Day 3 became a pipeline: the same steps, in the same order
    Processing job    Processing job  Processing job   Condition step      Model Registry
    process.py        train.py        evaluate.py      reads one number    aie-uplift-models
    cut train and     fit learner,    Qini, intervals, from                version, metrics,
-   graded sets       benchmark,      reweighting      evaluation.json     PendingManualApproval
+   graded sets       benchmarks,     reweighting      evaluation.json     Approved by the gate
                      group model                          |
                                                           no --> run ends, nothing is recorded
 
@@ -125,7 +201,7 @@ The hand-run steps of Day 3 became a pipeline: the same steps, in the same order
 
 ### The gate
 
-- **The number:** `gate.margin_ci_low`. It is the low end of the 95% interval of (uplift learner's Qini minus the response model's Qini), after reweighting.
+- **The number:** `gate.margin_ci_low`. It is the low end of the 95% interval of (uplift learner's Qini minus a benchmark's Qini), after reweighting. Since Day 6 there are two benchmarks, and the gate uses the harder one.
 - **The rule:** register only if that number is at least the pass mark (`QiniBar`, default 0).
 - **In plain words:** the model is recorded only when it is really better than "target the most active users", not better by luck.
 
@@ -159,7 +235,8 @@ The hand-run steps of Day 3 became a pipeline: the same steps, in the same order
 | Pull the container image | Only AWS's scikit-learn image |
 | Start, watch, stop jobs | This account and region |
 | Register model versions | Only the group `aie-uplift-models` |
-| Hand its own role to its jobs (`iam:PassRole`) | Only this role, only to SageMaker |
+| Hand a role to its jobs (`iam:PassRole`) | Only this project's two roles, only to SageMaker |
+| Write the serving folder the API reads | **Denied.** Only the Plan job's own role, `aie-publisher`, may write there (Day 6) |
 
 Defined in [`infra/iam.tf`](infra/iam.tf), with a comment on every statement.
 
@@ -203,7 +280,8 @@ The Day 1 check passed data that Day 3 showed was tilted. The new check ([`scrip
 | Visit | 0.28 points | [0.24, 0.32] | 27% | Pass (0.026, limit 0.10) | **Fail** |
 | Conversion | 0.013 points | [0.005, 0.020] | 11% | Pass (0.006, limit 0.10) | **Fail** |
 
-- Two independent methods now agree on the size of the bias: this check says 27% for visits, and reweighting removed 26%.
+- Two checks agree on the size of the bias: this one says 27% for visits, and reweighting removed 26%. They are not independent, since both use the same 12 features. A tilt on something outside those features would be missed by both.
+- **A likely cause, offered as a hypothesis:** the dataset pools several separate trials, each with its own mix of users and its own share held out. Pooling trials like that can tilt the combined groups even when each trial was randomized correctly.
 
 ---
 
@@ -338,7 +416,7 @@ Before grading any real model, the scoring code was run on made-up data where th
 | Set | Rows | Ad-group share | Visit rate | Conversion rate | Used for |
 |---|---|---|---|---|---|
 | Build | 11,185,443 | 84.9985% | 4.6907% | 0.2911% | Exploring, training, tuning |
-| Replay | 2,794,149 | 85.0062% | 4.7331% | 0.2941% | Sealed until Day 6, then replayed as live traffic |
+| Replay | 2,794,149 | 85.0062% | 4.7331% | 0.2941% | Sealed until Day 7, opened once, then replayed as live traffic |
 
 - Fixed seed (42), so the same rows land in the same set on every run.
 - Every row carries a `row_id` (its position in the original file) for traceability.
@@ -432,7 +510,7 @@ A plain-language reference for every AWS service, Terraform concept, and causal 
 - **License:** CC BY-NC-SA 4.0. Non-commercial use.
 - **The data is not in this repository.** The first script downloads it.
 - **Citation:** Diemert, E., Betlei, A., Renaudin, C., Amini, M.-R. "A Large Scale Benchmark for Uplift Modeling." AdKDD 2018.
-- **Source:** https://ailab.criteo.com/criteo-uplift-prediction-dataset/
+- **Source:** https://huggingface.co/datasets/criteo/criteo-uplift (the dataset's page on Hugging Face, where the first script downloads it from)
 
 ---
 
@@ -541,7 +619,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\park.ps1
 | `serving/handler.py` | The Lambda function: routes, input rules, the secret check, the arithmetic. |
 | `serving/memo.py` | The two memo writers and the fallback to the template. |
 | `serving/checks.py` | The three checks every memo must pass. |
-| `serving/tests/`, `serving/evals/`, `serving/run_evals.py` | 18 unit tests, 18 evaluation questions, and the grader. |
+| `serving/tests/`, `serving/evals/`, `serving/run_evals.py` | 28 unit tests, 18 evaluation questions, 20 memos that must fail or pass, and the grader. |
 | `infra/lambda.tf`, `infra/api.tf` | The function, its role and log group, the HTTP API, its routes and rate limit. |
 | `ops/demo_api.ps1` | Calls the live API five ways and saves the evidence. |
 
@@ -576,5 +654,6 @@ ad-incrementality-engine/
 | 3 | Uplift models v1, scoreboard, reweighting correction | Done |
 | 4 | Automated SageMaker training pipeline with a gate, stricter randomization check, conversion experiments | Done |
 | 5 | "Who to target" API, plain-language memo with code checks, evaluation set | Done |
-| 6 | CI/CD, alarms, replay feeder, incident drill | Next |
-| 7 | Architecture write-up, results, operations notes | |
+| 6 | Outside review and fixes: fair benchmark, memo checks, API fails closed, approval and roles | Done |
+| 7 | CI on every push, sealed replay grade, alarms, drift check, incident drill | Next |
+| 8 | README restructure, a simple page for the targeting table, architecture write-up | |

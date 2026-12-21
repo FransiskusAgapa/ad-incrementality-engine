@@ -1,0 +1,61 @@
+{
+  "created_at_utc": "2026-12-20T22:37:55+00:00",
+  "learner": "S-learner",
+  "outcome": "visit",
+  "settings": "common",
+  "graded_rows": 1998555,
+  "bootstrap_rounds": 200,
+  "qini": {
+    "model_reweighted": 0.33411,
+    "model_ci_low": 0.30804,
+    "model_ci_high": 0.37076,
+    "response_reweighted": 0.29658,
+    "response_all_rows_reweighted": 0.30637,
+    "model_plain": 0.39414
+  },
+  "gate": {
+    "rule": "margin_ci_low must be at least the pipeline's qini_bar, against EVERY benchmark",
+    "binding_benchmark": "all_rows",
+    "margin": 0.02774,
+    "margin_ci_low": 0.00772,
+    "margin_ci_high": 0.05042,
+    "against": {
+      "holdout_only": {
+        "benchmark_qini": 0.29658,
+        "margin": 0.03753,
+        "margin_ci_low": 0.0172,
+        "margin_ci_high": 0.06052
+      },
+      "all_rows": {
+        "benchmark_qini": 0.30637,
+        "margin": 0.02774,
+        "margin_ci_low": 0.00772,
+        "margin_ci_high": 0.05042
+      }
+    }
+  },
+  "effect_points": {
+    "plain": 1.0483,
+    "reweighted": 0.7765
+  },
+  "environment": {
+    "python": "3.10.20",
+    "scikit_learn": "1.4.2",
+    "numpy": "2.1.0",
+    "pandas": "2.3.2",
+    "pyarrow": "17.0.0",
+    "joblib": "1.5.3"
+  },
+  "pipeline_run": {
+    "run_id": "gi75ffk79noz",
+    "status": "Succeeded",
+    "registered": true,
+    "parameters": {
+      "SampleFraction": 1.0,
+      "QiniBar": 0.0,
+      "Learner": "s",
+      "Outcome": "visit",
+      "Settings": "common"
+    }
+  }
+}
