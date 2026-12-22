@@ -93,7 +93,7 @@ def promises(memo: str) -> dict:
         refused = any(word in _REFUSAL_WORDS or word.endswith("n't") for word in before)
         if not refused:
             found.append(match.group(0))
-    return {"passed": True, "found": found}
+    return {"passed": not found, "found": found}
 
 
 def run_all(memo: str, facts: dict, number_sentences: list[str]) -> dict:
