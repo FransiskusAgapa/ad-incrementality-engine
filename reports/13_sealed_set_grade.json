@@ -1,0 +1,97 @@
+{
+  "graded_at_utc": "2026-12-22T08:50:56+00:00",
+  "what_this_is": "The model's one grade on the sealed replay set: users set aside on Day 1 and never used for any decision.",
+  "sealed_rows": 2794149,
+  "model_sha256": "817dc71b693e2a6609904a45d27ed486949fb377dc39b64f8211aafb55dd4700",
+  "verdict": "CONFIRMED: the learner beats every benchmark on untouched users, and the interval excludes zero.",
+  "sealed_set": {
+    "created_at_utc": "2026-12-22T08:50:42+00:00",
+    "learner": "S-learner",
+    "outcome": "visit",
+    "settings": "common",
+    "graded_rows": 2794149,
+    "bootstrap_rounds": 200,
+    "qini": {
+      "model_reweighted": 0.32374,
+      "model_ci_low": 0.29949,
+      "model_ci_high": 0.34933,
+      "response_reweighted": 0.28811,
+      "response_all_rows_reweighted": 0.29869,
+      "model_plain": 0.37849
+    },
+    "gate": {
+      "rule": "margin_ci_low must be at least the pipeline's qini_bar, against EVERY benchmark",
+      "binding_benchmark": "all_rows",
+      "margin": 0.02505,
+      "margin_ci_low": 0.00882,
+      "margin_ci_high": 0.04522,
+      "against": {
+        "holdout_only": {
+          "benchmark_qini": 0.28811,
+          "margin": 0.03563,
+          "margin_ci_low": 0.01908,
+          "margin_ci_high": 0.05693
+        },
+        "all_rows": {
+          "benchmark_qini": 0.29869,
+          "margin": 0.02505,
+          "margin_ci_low": 0.00882,
+          "margin_ci_high": 0.04522
+        }
+      }
+    },
+    "effect_points": {
+      "plain": 0.9963,
+      "reweighted": 0.7272
+    },
+    "environment": {
+      "python": "3.14.0",
+      "scikit_learn": "1.9.1",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "pyarrow": "26.0.1",
+      "joblib": "1.6.0"
+    }
+  },
+  "graded_set_for_comparison": {
+    "created_at_utc": "2026-12-20T21:02:27+00:00",
+    "learner": "S-learner",
+    "outcome": "visit",
+    "settings": "common",
+    "graded_rows": 1998555,
+    "bootstrap_rounds": 200,
+    "qini": {
+      "model_reweighted": 0.33928,
+      "model_ci_low": 0.31125,
+      "model_ci_high": 0.37265,
+      "response_reweighted": 0.29484,
+      "response_all_rows_reweighted": 0.30572,
+      "model_plain": 0.3984
+    },
+    "gate": {
+      "rule": "margin_ci_low must be at least the pipeline's qini_bar, against EVERY benchmark",
+      "binding_benchmark": "all_rows",
+      "margin": 0.03356,
+      "margin_ci_low": 0.01402,
+      "margin_ci_high": 0.05652,
+      "against": {
+        "holdout_only": {
+          "benchmark_qini": 0.29484,
+          "margin": 0.04444,
+          "margin_ci_low": 0.02388,
+          "margin_ci_high": 0.06813
+        },
+        "all_rows": {
+          "benchmark_qini": 0.30572,
+          "margin": 0.03356,
+          "margin_ci_low": 0.01402,
+          "margin_ci_high": 0.05652
+        }
+      }
+    },
+    "effect_points": {
+      "plain": 1.0483,
+      "reweighted": 0.7726
+    }
+  }
+}
