@@ -14,8 +14,8 @@
 # name = the column's name inside the Parquet file. type = how Athena should read it.
 locals {
   build_columns = concat(
-    [{ name = "row_id", type = "bigint" }],                             # position in the original file
-    [for i in range(12) : { name = "f${i}", type = "float" }],          # f0 ... f11, the 12 features
+    [{ name = "row_id", type = "bigint" }],                    # position in the original file
+    [for i in range(12) : { name = "f${i}", type = "float" }], # f0 ... f11, the 12 features
     [
       { name = "treatment", type = "tinyint" },  # 1 = assigned to the ad group
       { name = "exposure", type = "tinyint" },   # 1 = actually saw an ad
