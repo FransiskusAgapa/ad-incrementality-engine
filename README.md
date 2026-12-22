@@ -4,7 +4,7 @@
 
 Most ad targeting pays for people who would have bought anyway. That spend changes nothing. This engine measures the extra conversions an ad truly causes (its **incrementality**), then scores each user so the budget goes where the ad makes a difference.
 
-**Status:** Day 7 of 8 in progress (measurement, cloud foundation, uplift models, automated training pipeline, targeting API, outside review and fixes, CI, sealed-set grade). Alarms, a failure drill, and packaging follow.
+**Status:** Day 7 of 8 complete (measurement, cloud foundation, uplift models, automated training pipeline, targeting API, outside review and fixes, CI, sealed-set grade, alarms, failure drills). Packaging follows.
 
 **At a glance**
 - **The ad works, less than a plain comparison says.** Corrected effect on visits: +0.77 points. The plain comparison overstated it by 26%.
@@ -13,8 +13,99 @@ Most ad targeting pays for people who would have bought anyway. That spend chang
 - **On conversions it does not,** and five experiments show why and what the simpler choice is.
 - **A SageMaker pipeline retrains and grades the model, and a gate decides whether it is recorded.** The gate has said both no and yes.
 - **A live API answers "who should we target?"** A request with a budget returns a plan, a 95% range, and a short memo in plain words, in under 200 ms. Every sentence that holds a number is written by code, and a checker that has been shown failing wrong memos guards the rest.
+- **It was broken on purpose to see what happens.** A broken table was published to the live API: the alarm rang in about 2 minutes, and the API was healthy 14 seconds after the rollback. Callers saw errors, never a wrong number.
+- **Every push is tested by a machine.** A deliberately broken safety check was caught in under a minute.
 - **An outside review found real gaps, and they are fixed in the open.** The findings, the fixes, and the limits that remain are listed in the next section.
 - **Idle cost is $0.** One command removes every resource, one command rebuilds it from code.
+
+---
+
+## Operating it (Day 7)
+
+Days 1 to 6 checked the code before it runs. Day 7 added what watches it while it runs, and then tested that on purpose.
+
+### 1. Every push is tested by a machine
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on GitHub on every push, on a fresh machine, with no AWS login.
+
+| Job | What it checks |
+|---|---|
+| Tests and memo evaluation | 31 API and memo tests (including the memos that must fail), 15 tests of the scoreboard and the drift score on made-up data with known answers, and the 18-question memo evaluation |
+| Terraform tidy and valid | `terraform fmt -check` and `terraform validate` on both Terraform folders |
+| Nothing private in the repo | [`ops/privacy_scan.py`](ops/privacy_scan.py): account numbers, personal email addresses, private notes, forbidden file types. It prints where a finding is, never the matching text. |
+
+**Proven by breaking it.** A check that has only ever passed is not proven. One line was changed so the promise check always passed, and it was pushed without running the local checks:
+
+| Commit | What | Result on GitHub |
+|---|---|---|
+| `decb4de` | CI added | passed |
+| `2d226a2` | Deliberate break: the promise check always passes | **failed in 45 seconds**, in the tests job |
+| `8e95e71` | The break reverted | passed |
+
+The memos that are wrong on purpose are what caught it. Without them the build would have stayed green with a safety check switched off.
+
+### 2. Alarms
+
+[`infra/alarms.tf`](infra/alarms.tf). Each alarm is a rule on one number: what to watch, the line it must not cross, and for how long.
+
+| Alarm | Rings when | A caller experiences |
+|---|---|---|
+| `aie-api-server-errors` | The API returns any server error in a minute | Errors |
+| `aie-api-out-of-capacity` | Lambda refuses to start the function | Some requests refused |
+| `aie-api-memo-fallbacks` | The model's note is rejected 3 or more times in 5 minutes | Nothing. The plain memo is sent. |
+| `aie-feature-drift` | The worst feature's drift score is above 0.25 | Nothing yet |
+
+- **Silence is treated as fine.** The project is parked most of the time and sends no numbers. Without that setting an alarm cannot tell "no errors" from "no data".
+- **The third alarm counts log lines.** A rejected note raises no error, so the API writes a line starting with `MEMO_FALLBACK`, with the rejected text and the check it failed, and a metric filter counts those lines. The caller never sees a rejected note.
+- **One alarm rings at 3, not at 1, on purpose.** A single rejected note is the safety net working. An alarm that rings for things that are fine gets ignored.
+- Each alarm has written steps in [`RUNBOOK.md`](RUNBOOK.md).
+
+### 3. Drift check
+
+[`scripts/12_drift_check.py`](scripts/12_drift_check.py) compares a batch of new users with the 2 million users the model learned from, one feature at a time, and reports the worst feature's score (the population stability index, in [`scripts/drift.py`](scripts/drift.py)).
+
+| Batch of 200,000 sealed users, features only | Worst score | Reading |
+|---|---|---|
+| Clean | 0.00003 | Stable |
+| One feature moved up by one standard deviation, on purpose | 3.78 | Shifted |
+
+- **A warning, not a verdict.** A shifted feature shows the model is working outside what it studied. It does not show the answers got worse. That needs fresh outcomes.
+- **A bug caught by testing the check on a planted shift:** the first version cut every feature into ten equal-sized groups. Many features here are mostly one value, so nearly every user landed in one group and a shift was invisible. Features with few distinct values now get one group per value, and two tests cover the case.
+- **What it cannot see:** a change in how two features move together.
+- Only features are read. Outcomes are never loaded, so this is not a second look at the sealed result.
+
+### 4. Two failures caused on purpose
+
+[`ops/drill.py`](ops/drill.py), run on 2026-12-22 against the deployed system. Record: `reports/15_incident_drill.json`.
+
+**Drill A, the crowd changes.** The clean drift score was sent and the alarm stayed quiet. The shifted score was sent and the alarm rang **55 seconds** later.
+
+**Drill B, a broken table goes live.**
+
+| Time (UTC) | Event | Since the start |
+|---|---|---|
+| 10:31:45 | A file that is not a table overwrites the targeting table | 0 s |
+| 10:32:38 | The API starts answering with errors | 53 s |
+| 10:33:45 | The server-errors alarm rings | **119 s (time to detect)** |
+| 10:33:45 | Rollback: the previous table is restored from the bucket's version history | |
+| 10:33:59 | The API answers correctly again | **14 s after the rollback (time to recover)** |
+| 10:35:43 | The alarm clears | |
+
+- **Where the two minutes went:** about 53 seconds because the API keeps the table in memory and rereads it once a minute, and about 66 seconds because the alarm evaluates in one-minute slices.
+- **Callers saw errors, never a wrong number.** A table that cannot be read makes the API refuse to answer.
+- **Three things made the recovery possible:** bucket versioning kept the good table, the one-minute reread applied the fix with no restart, and the alarm meant nobody waited for a complaint.
+- The pipeline run behind this session (`5ymso7biiyth`) returned the same gate number as the two runs before it, +0.00772, with `pyarrow` pinned to 17.0.0.
+
+### 5. Limits of Day 7, stated
+
+| Limit | The lever |
+|---|---|
+| Alarm emails do not wake anyone | Route the topic to a phone alert for a real on-call rotation |
+| Alarms exist only while the project is unparked | By design: idle cost is $0 |
+| The rollback is a person running two commands | Automate it once the alarm has proven it does not ring falsely |
+| Two minutes to detect | Reread the table more often, or use an alarm that evaluates every 10 or 30 seconds, which costs more |
+| A broken table causes errors for callers | On a failed reread, keep serving the last good table and raise an alarm on the failed reread. Trade-off: stale answers served quietly. |
+| Drill B was a loud failure (errors) | A table with valid shape and wrong numbers would raise no alarm. Only the gate and the pipeline guard against that. |
 
 ---
 
@@ -102,7 +193,7 @@ An outside reviewer read the repository after Day 5. The review confirmed the me
 |---|---|
 | Terraform state is a local file | One operator. Remote state with locking is the first step for any shared use. |
 | The API secret is one shared value, checked in function code | Fits a demo. Several customers would need a key each. |
-| No alarms on the API or the pipeline | Day 7. |
+| Alarms cover the API and drift, not the pipeline | A failed pipeline run publishes nothing, so callers keep the last good table. |
 | The pipeline and three of its jobs share one role | That role can hand the publisher role to a job. Separating the conductor from the jobs closes it. |
 | Automated tests cover the API, the memo checker, and the scoreboard | The training code itself is exercised by the pipeline, not by fast tests. |
 | Operations scripts are Windows PowerShell | The Python and Terraform run anywhere. |
@@ -658,7 +749,10 @@ ad-incrementality-engine/
   sql/                       queries run in Athena
   infra/                     Terraform for this project (buckets, catalog, workgroup, job role, registry, API)
     account-baseline/        Terraform for the whole account (budget alarm), separate state
-  ops/                       idle check, park, unpark, local rehearsal, API demo
+  ops/                       idle check, park, unpark, local rehearsal, API demo, failure drill, privacy scan
+  tests/                     tests of the scoreboard and the drift score
+  .github/workflows/         the checks GitHub runs on every push
+  RUNBOOK.md                 written steps for each alarm
   reports/                   evidence files (tracked in git)
   data/                      downloaded and processed data (not tracked in git)
   models/                    trained model files (not tracked in git, rebuilt by script 07)
@@ -678,5 +772,5 @@ ad-incrementality-engine/
 | 4 | Automated SageMaker training pipeline with a gate, stricter randomization check, conversion experiments | Done |
 | 5 | "Who to target" API, plain-language memo with code checks, evaluation set | Done |
 | 6 | Outside review and fixes: fair benchmark, memo checks, API fails closed, approval and roles | Done |
-| 7 | CI on every push (proven by a deliberate break), sealed replay grade, alarms, drift check, incident drill | In progress |
-| 8 | README restructure, a simple page for the targeting table, architecture write-up | |
+| 7 | CI on every push (proven by a deliberate break), sealed replay grade, alarms, drift check, two failure drills, runbook | Done |
+| 8 | What the edge is worth in visits, README restructure, a simple page for the targeting table, architecture write-up | Next |
