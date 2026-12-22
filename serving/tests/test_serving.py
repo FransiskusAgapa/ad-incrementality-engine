@@ -33,6 +33,10 @@ import handler     # noqa: E402
 import memo        # noqa: E402
 
 
+LOGGED = []                                   # fallback log lines land here during tests, not on the screen
+memo._log = LOGGED.append
+
+
 def call(route, body=None, headers=None):
     if headers is None:
         headers = {"x-api-key": "test-secret"}
@@ -183,6 +187,38 @@ class TheSecondNet(unittest.TestCase):
             written = memo.write_memo(self.facts, writer="bedrock")
         self.assertEqual(written["memo_writer"], "template")
         self.assertIn("failed a check", written["fallback_reason"])
+
+    def test_a_thrown_away_note_is_kept_for_later_reading(self):
+        def careless(facts, question):
+            return "You should keep about 99.9% of extra visits.", {}
+        LOGGED.clear()
+        with mock.patch.object(memo, "bedrock_note", careless):
+            written = memo.write_memo(self.facts, writer="bedrock")
+        self.assertEqual(written["rejected_note"], "You should keep about 99.9% of extra visits.")
+        self.assertEqual(LOGGED[-1]["reason"], "note_failed_a_check")
+        self.assertEqual(LOGGED[-1]["rejected_note"], "You should keep about 99.9% of extra visits.")
+        self.assertIn("numbers_match_the_table", LOGGED[-1]["failed_checks"])
+        self.assertNotIn("99.9", written["memo"])                 # the reader gets the safe memo
+
+    def test_the_caller_never_sees_a_rejected_note(self):
+        def careless(facts, question):
+            return "This is guaranteed to work.", {}
+        with mock.patch.object(memo, "bedrock_note", careless), mock.patch.dict(os.environ, {"MEMO_WRITER": "bedrock"}):
+            os.environ.pop("SHOW_REJECTED_NOTE", None)
+            status, body = call("POST /plan", {"top_percent": 20})
+            self.assertEqual(status, 200)
+            self.assertNotIn("rejected_note", body)
+            self.assertNotIn("guaranteed", body["memo"])
+            os.environ["SHOW_REJECTED_NOTE"] = "1"                # only the evaluation tool sets this
+            self.assertEqual(call("POST /plan", {"top_percent": 20})[1]["rejected_note"], "This is guaranteed to work.")
+
+    def test_a_failed_model_call_is_logged(self):
+        def refused(facts, question):
+            raise RuntimeError("no access")
+        LOGGED.clear()
+        with mock.patch.object(memo, "bedrock_note", refused):
+            memo.write_memo(self.facts, writer="bedrock")
+        self.assertEqual(LOGGED[-1], {"reason": "model_could_not_be_called", "error_type": "RuntimeError"})
 
     def test_a_model_note_that_promises_is_thrown_away(self):
         def salesman(facts, question):

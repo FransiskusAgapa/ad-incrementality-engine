@@ -41,7 +41,7 @@ def parquet_reader():
         import pyarrow.parquet as pq
     except ImportError:
         log.info("pyarrow is missing in this container, installing it ...")
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "pyarrow"])
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "pyarrow==17.0.0"])  # pinned: the version recorded by run gi75ffk79noz
         import pyarrow.parquet as pq
     return pq
 

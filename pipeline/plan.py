@@ -88,7 +88,7 @@ def main() -> None:
         import pyarrow  # noqa: F401
     except ImportError:
         log.info("pyarrow is missing in this container, installing it ...")
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "pyarrow"])
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "pyarrow==17.0.0"])  # pinned: the version recorded by run gi75ffk79noz
     from uplift_metrics import _curve_from_sorted, _order
 
     bundle = joblib.load(find_model_file(Path(args.model_dir)))

@@ -16,6 +16,10 @@ Two writers behind one switch (the MEMO_WRITER setting):
 
 Every memo is checked by checks.py before it leaves. A memo that fails a check is thrown away
 and the template memo is sent instead.
+
+A note that is thrown away is still WRITTEN TO THE LOG, with the check it failed. Without that,
+nobody could read it afterward to tell a real mistake by the model from a mistake by the checker.
+The reader of the memo never sees a rejected note.
 """
 
 import json
@@ -94,11 +98,18 @@ def bedrock_note(facts: dict, question: str | None) -> tuple[str, dict]:
     return note, usage
 
 
+def _log(record: dict) -> None:
+    """One line in the function's log per fallback. In AWS, printed lines land in CloudWatch Logs.
+    The fixed first word makes these lines easy to count and to search for."""
+    print("MEMO_FALLBACK " + json.dumps(record))
+
+
 def write_memo(facts: dict, question: str | None = None, writer: str | None = None) -> dict:
     """Return the memo, which writer produced it, and the result of every check."""
     writer = writer or os.environ.get("MEMO_WRITER", "template")
     sentences = number_sentences(facts)
     fallback_reason = None
+    rejected_note = None
     usage = {}
     if writer == "bedrock":
         try:
@@ -106,10 +117,17 @@ def write_memo(facts: dict, question: str | None = None, writer: str | None = No
             memo = " ".join([note] + sentences + [CLOSING])
             result = checks.run_all(memo, facts, sentences)
             if result["all_passed"]:
-                return {"memo": memo, "memo_writer": "bedrock", "checks": result, "usage": usage, "fallback_reason": None}
-            fallback_reason = "the model's note failed a check: " + ", ".join(k for k, v in result.items() if isinstance(v, dict) and not v["passed"])
+                return {"memo": memo, "memo_writer": "bedrock", "checks": result, "usage": usage, "fallback_reason": None,
+                        "rejected_note": None}
+            failed = [k for k, v in result.items() if isinstance(v, dict) and not v["passed"]]
+            fallback_reason = "the model's note failed a check: " + ", ".join(failed)
+            rejected_note = note
+            # Keep what was thrown away, and exactly what each failed check found in it.
+            _log({"reason": "note_failed_a_check", "failed_checks": failed, "rejected_note": note,
+                  "found": {k: result[k] for k in failed}, "top_percent": facts["top_percent"]})
         except Exception as error:  # throttled, no access, network: the answer must still go out
             fallback_reason = f"the model could not be called ({type(error).__name__})"
+            _log({"reason": "model_could_not_be_called", "error_type": type(error).__name__})
     memo = template_memo(facts)
     return {"memo": memo, "memo_writer": "template", "checks": checks.run_all(memo, facts, sentences), "usage": usage,
-            "fallback_reason": fallback_reason}
+            "fallback_reason": fallback_reason, "rejected_note": rejected_note}

@@ -114,7 +114,7 @@ def plan(event: dict) -> dict:
     table = load_table()
     facts = build_facts(table, top_percent, audience_size)
     written = memo_writer.write_memo(facts, question)
-    return reply(200, {
+    body = {
         "plan": facts,
         "memo": written["memo"],
         "memo_writer": written["memo_writer"],
@@ -123,7 +123,12 @@ def plan(event: dict) -> dict:
         "assumptions": table["assumptions"],
         "model": {"learner": table["learner"], "outcome": table["outcome"], "graded_users": table["graded_rows"],
                   "table_created_at_utc": table["created_at_utc"]},
-    })
+    }
+    # A rejected note goes to the log, never to the caller. The evaluation tool switches this on
+    # for itself so the rejected text can be read and graded.
+    if os.environ.get("SHOW_REJECTED_NOTE") == "1":
+        body["rejected_note"] = written.get("rejected_note")
+    return reply(200, body)
 
 
 def lambda_handler(event: dict, context=None) -> dict:

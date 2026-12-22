@@ -35,6 +35,7 @@ def main() -> None:
     os.environ["TABLE_FILE"] = args.table
     os.environ["MEMO_WRITER"] = args.writer
     os.environ["API_TOKEN"] = "local-evaluation"     # the API refuses everyone when no secret is set
+    os.environ["SHOW_REJECTED_NOTE"] = "1"           # the evaluation needs to read what the checker threw away
     if args.writer == "bedrock":      # every AWS call in this process uses the portfolio login
         os.environ["AWS_PROFILE"] = args.aws_profile
         os.environ.setdefault("AWS_DEFAULT_REGION", "us-west-2")
@@ -53,7 +54,7 @@ def main() -> None:
         results.append({
             "id": case["id"], "kind": case["kind"], "status": response["statusCode"],
             "asked_for_writer": args.writer, "memo_writer": body.get("memo_writer"),
-            "fallback_reason": body.get("fallback_reason"),
+            "fallback_reason": body.get("fallback_reason"), "rejected_note": body.get("rejected_note"),
             **{name: bool(checks.get(name, {}).get("passed")) for name in CHECKS},
             "all_passed": bool(checks.get("all_passed")), "milliseconds": milliseconds,
             "memo": body.get("memo"),
@@ -89,6 +90,9 @@ def main() -> None:
     print(f"By check: {summary['pass_rate_by_check_pct']}")
     print(f"By kind:  {summary['pass_rate_by_kind_pct']}")
     print(f"Written by the {args.writer} writer: {by_writer} of {total}. Fell back to the template: {total - by_writer}.")
+    for r in results:
+        if r["rejected_note"]:
+            print(f"\nREJECTED NOTE (case {r['id']}, {r['fallback_reason']}):\n{r['rejected_note']}")
     print(f"\nExample memo (case a20):\n{next(r['memo'] for r in results if r['id'] == 'a20')}")
     print(f"\nSaved: reports\\{out.name}")
     if passed != total:

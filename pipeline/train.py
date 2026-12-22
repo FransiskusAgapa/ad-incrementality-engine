@@ -55,7 +55,7 @@ def read_parquet(path: Path, columns: list[str]) -> pd.DataFrame:
         import pyarrow  # noqa: F401
     except ImportError:
         log.info("pyarrow is missing in this container, installing it ...")
-        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "pyarrow"])
+        subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "pyarrow==17.0.0"])  # pinned: the version recorded by run gi75ffk79noz
     return pd.read_parquet(path, columns=columns)
 
 
