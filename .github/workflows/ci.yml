@@ -1,0 +1,84 @@
+# ci.yml
+# Runs on GitHub, on a brand new machine, every time code is pushed.
+# It never logs in to AWS and never builds anything there. It only reads the repo and tests it.
+#
+# Three jobs run side by side. Each one answers a different question:
+#   tests       does the code still do what it should?
+#   terraform   are the infrastructure files tidy and valid?
+#   privacy     is anything private about to become public?
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:        # adds a "Run workflow" button on GitHub, to start it by hand
+
+# The jobs may read the repo and nothing else.
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests and memo evaluation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"      # the version the API runs on in AWS Lambda
+          cache: pip
+
+      - name: Install the libraries the checks need
+        run: pip install --quiet -r requirements-ci.txt
+
+      - name: API and memo checker tests (includes the memos that must fail)
+        run: python -m unittest discover -s serving/tests -v
+
+      - name: Scoreboard test (the grader is proven on made-up data with known answers)
+        run: python -m unittest discover -s tests -v
+
+      - name: Memo evaluation, 18 fixed questions, default writer
+        run: python serving/run_evals.py --writer template
+
+  terraform:
+    name: Terraform tidy and valid
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.9"
+
+      - name: Every Terraform file is tidy
+        run: terraform fmt -check -recursive infra
+
+      # -backend=false: check the files without touching any stored state. No AWS login is needed.
+      - name: The project's files are valid
+        run: |
+          terraform -chdir=infra init -backend=false -input=false
+          terraform -chdir=infra validate
+
+      - name: The account baseline's files are valid
+        run: |
+          terraform -chdir=infra/account-baseline init -backend=false -input=false
+          terraform -chdir=infra/account-baseline validate
+
+  privacy:
+    name: Nothing private in the repo
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Privacy scan
+        run: python ops/privacy_scan.py

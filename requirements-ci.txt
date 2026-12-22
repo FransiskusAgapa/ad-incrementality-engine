@@ -1,0 +1,7 @@
+# The small set of libraries the automated checks need.
+# requirements.txt is the full list from the Windows laptop that trained the models;
+# it includes Windows-only packages, so the checks on GitHub install this short list instead.
+numpy==2.5.5
+pandas==3.1.2
+matplotlib==3.11.2
+boto3==1.44.21
