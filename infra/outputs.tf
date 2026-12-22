@@ -68,3 +68,18 @@ output "api_token" {
   value       = random_password.api_token.result
   sensitive   = true
 }
+
+output "alarm_names" {
+  description = "The four alarms that watch the running system."
+  value = [
+    aws_cloudwatch_metric_alarm.api_server_errors.alarm_name,
+    aws_cloudwatch_metric_alarm.api_out_of_capacity.alarm_name,
+    aws_cloudwatch_metric_alarm.memo_fallbacks.alarm_name,
+    aws_cloudwatch_metric_alarm.feature_drift.alarm_name,
+  ]
+}
+
+output "metric_namespace" {
+  description = "Where this project's own numbers are sent in CloudWatch."
+  value       = var.metric_namespace
+}

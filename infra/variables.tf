@@ -88,3 +88,21 @@ variable "api_burst_limit" {
   type        = number
   default     = 5
 }
+
+variable "metric_namespace" {
+  description = "The folder in CloudWatch that holds this project's own numbers (the fallback count and the drift score)."
+  type        = string
+  default     = "AIE"
+}
+
+variable "memo_fallback_alarm_count" {
+  description = "How many rejected model notes in five minutes ring the alarm. One is the safety net working. Several means the writer needs attention."
+  type        = number
+  default     = 3
+}
+
+variable "drift_alarm_threshold" {
+  description = "Drift score (PSI) of the worst feature above which the drift alarm rings. A common reading: under 0.10 stable, above 0.25 shifted."
+  type        = number
+  default     = 0.25
+}
