@@ -4,11 +4,12 @@
 
 Most ad targeting pays for people who would have bought anyway. That spend changes nothing. This engine measures the extra conversions an ad truly causes (its **incrementality**), then scores each user so the budget goes where the ad makes a difference.
 
-**Status:** Day 6 of 8 complete (measurement, cloud foundation, uplift models, automated training pipeline, targeting API, outside review and fixes). Operations and packaging follow.
+**Status:** Day 7 of 8 in progress (measurement, cloud foundation, uplift models, automated training pipeline, targeting API, outside review and fixes, CI, sealed-set grade). Alarms, a failure drill, and packaging follow.
 
 **At a glance**
 - **The ad works, less than a plain comparison says.** Corrected effect on visits: +0.77 points. The plain comparison overstated it by 26%.
 - **An uplift model beats "target the most active users" on visits, in a fair test.** The simple approach was retrained on the same 2 million users. It improved, the gap shrank by about a quarter, and the 95% interval still excludes zero, on a laptop and again on SageMaker.
+- **The result held on 2.8 million users that no decision had ever touched.** The sealed set was opened once. The margin there is +0.025, with a 95% interval of +0.009 to +0.045. It is smaller than on the reused set, as expected, and it still excludes zero.
 - **On conversions it does not,** and five experiments show why and what the simpler choice is.
 - **A SageMaker pipeline retrains and grades the model, and a gate decides whether it is recorded.** The gate has said both no and yes.
 - **A live API answers "who should we target?"** A request with a budget returns a plan, a 95% range, and a short memo in plain words, in under 200 ms. Every sentence that holds a number is written by code, and a checker that has been shown failing wrong memos guards the rest.
@@ -38,7 +39,17 @@ An outside reviewer read the repository after Day 5. The review confirmed the me
 ### 2. What these numbers can and cannot claim
 
 - **The graded set has been reused.** Early stopping, the choice of settings, the gate, and the targeting table all used the same graded users, so its numbers lean slightly optimistic.
-- **The sealed replay set (2,794,149 users) is the only result no decision has touched.** It is opened on Day 7, once. Nothing is tuned after it is opened.
+- **The sealed replay set (2,794,149 users) is the only result no decision has touched.** It was opened on Day 7, once ([`scripts/11_grade_sealed_set.py`](scripts/11_grade_sealed_set.py)). The script records the opening before it reads a row, refuses a second run, and refuses a different model. Nothing was tuned afterward.
+
+| Measured on | Learner | Benchmark B (all rows) | Margin | 95% interval |
+|---|---|---|---|---|
+| Graded set, reused for decisions (1,998,555 users) | 0.33928 | 0.30572 | +0.03356 | [+0.01402, +0.05652] |
+| **Sealed set, opened once (2,794,149 users)** | **0.32374** | **0.29869** | **+0.02505** | **[+0.00882, +0.04522]** |
+
+- **Every score is lower on the sealed set.** That is the optimism from reusing the graded set, now measured: the learner's score drops by 0.016 and the margin by about a quarter.
+- **The conclusion holds.** The learner beats both benchmarks on untouched users, and the interval excludes zero. Result file: `reports/13_sealed_set_grade.json`.
+- **The ad's average effect on the sealed set is +0.73 points,** against +0.77 on the graded set.
+- **Scope of this result:** it grades the model trained on the laptop. The SageMaker model is a separate file built with an older library version and was not graded on the sealed set.
 
 ### 3. The memo checks passed memos that were wrong
 
@@ -93,7 +104,7 @@ An outside reviewer read the repository after Day 5. The review confirmed the me
 | The API secret is one shared value, checked in function code | Fits a demo. Several customers would need a key each. |
 | No alarms on the API or the pipeline | Day 7. |
 | The pipeline and three of its jobs share one role | That role can hand the publisher role to a job. Separating the conductor from the jobs closes it. |
-| Automated tests cover `serving/` only | The scoreboard self-test becomes an automated test on Day 7. |
+| Automated tests cover the API, the memo checker, and the scoreboard | The training code itself is exercised by the pipeline, not by fast tests. |
 | Operations scripts are Windows PowerShell | The Python and Terraform run anywhere. |
 
 ### How this project was built
@@ -428,7 +439,7 @@ Before grading any real model, the scoring code was run on made-up data where th
 | Set | Rows | Ad-group share | Visit rate | Conversion rate | Used for |
 |---|---|---|---|---|---|
 | Build | 11,185,443 | 84.9985% | 4.6907% | 0.2911% | Exploring, training, tuning |
-| Replay | 2,794,149 | 85.0062% | 4.7331% | 0.2941% | Sealed until Day 7, opened once, then replayed as live traffic |
+| Replay | 2,794,149 | 85.0062% | 4.7331% | 0.2941% | Sealed until Day 7, then opened once and graded |
 
 - Fixed seed (42), so the same rows land in the same set on every run.
 - Every row carries a `row_id` (its position in the original file) for traceability.
@@ -667,5 +678,5 @@ ad-incrementality-engine/
 | 4 | Automated SageMaker training pipeline with a gate, stricter randomization check, conversion experiments | Done |
 | 5 | "Who to target" API, plain-language memo with code checks, evaluation set | Done |
 | 6 | Outside review and fixes: fair benchmark, memo checks, API fails closed, approval and roles | Done |
-| 7 | CI on every push, sealed replay grade, alarms, drift check, incident drill | Next |
+| 7 | CI on every push (proven by a deliberate break), sealed replay grade, alarms, drift check, incident drill | In progress |
 | 8 | README restructure, a simple page for the targeting table, architecture write-up | |
