@@ -6,6 +6,18 @@ Section titles carry the day they were written. Where a later day corrected an e
 
 ---
 
+## A web page for the targeting table (Day 8)
+
+A marketer should not need an API key to see what the engine says. The page at https://fransiskusagapa.github.io/ad-incrementality-engine/ has a budget slider and shows the plan, its 95% range, a chart, and the memo.
+
+- **No AWS behind it.** It reads `docs/targeting_table.json`, a saved copy of the table the API served for run `5ymso7biiyth`. It works while the cloud resources are parked, and it costs nothing.
+- **The risk, and the guard.** The page does its arithmetic in the browser ([`docs/plan.js`](plan.js)) and the API does it in Python. Two copies of the same math can drift apart. [`tests/test_page_parity.py`](../tests/test_page_parity.py) runs both on 600 combinations of budget and audience size and fails if any number or sentence differs.
+- **Where the two languages really do disagree,** and the test table plants each case on purpose: Python rounds an exact half to the nearest even number and JavaScript rounds it up, and Python prints a whole-valued decimal as `100.0` where JavaScript prints `100`.
+- **If the table cannot be loaded, the page shows nothing** and says why, so no wrong number is shown.
+- **Limit.** The page shows the template memo. The note written by a language model is only in the API.
+
+---
+
 ## What the edge is worth in visits (Day 8)
 
 The headline result is a ranking score. A buyer cannot picture a ranking score, so the same comparison was counted in visits.
@@ -766,4 +778,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ops\park.ps1
 | 5 | "Who to target" API, plain-language memo with code checks, evaluation set | Done |
 | 6 | Outside review and fixes: fair benchmark, memo checks, API fails closed, approval and roles | Done |
 | 7 | CI on every push (proven by a deliberate break), sealed replay grade, alarms, drift check, two failure drills, runbook | Done |
-| 8 | What the edge is worth in visits, README restructured to lead with the result, this build log split out | Done |
+| 8 | What the edge is worth in visits, README restructured to lead with the result, architecture page, a web page for the targeting table, this build log split out | Done |

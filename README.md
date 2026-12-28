@@ -6,6 +6,8 @@ Most ad targeting pays for people who would have visited anyway. That spend chan
 
 **Status:** v1.0, complete. Built in 8 daily units of work. The full record is in the [build log](docs/BUILD_LOG.md).
 
+**Try it:** https://fransiskusagapa.github.io/ad-incrementality-engine/ (pick a budget, see the plan, its range, and the memo). The page reads a saved copy of the table the API serves and makes no request to AWS.
+
 ---
 
 ## The result
@@ -90,6 +92,7 @@ Every checker in this project was first shown failing something that should fail
 | The memo checker catches bad memos | 15 memos written to fail are rejected, 5 good ones pass. With a language model writing the note, 17 of 18 passed and the one that failed was caught and replaced |
 | Every push is tested | Three jobs on GitHub Actions. A deliberately broken safety check was caught in 45 seconds |
 | Failures are detected and recoverable | A broken table was published on purpose: the alarm rang in about 2 minutes, and the API was healthy 14 seconds after the rollback. Callers saw errors, never a wrong number |
+| The web page agrees with the API | Both are run on 600 budget and audience combinations on every push, and every number and sentence must match |
 | Drift is noticed | 0.00003 on a clean batch, 3.78 on a batch with one feature moved on purpose |
 | Idle cost is $0 | `ops/idle_check.ps1` counts 12 resource types that bill by the hour and expects 0 of each |
 
@@ -151,9 +154,10 @@ ad-incrementality-engine/
   serving/                   the API's code, its memo checks, tests, and evaluation set
   infra/                     Terraform: storage, catalog, roles, registry, API, alarms
   ops/                       idle check, park, unpark, local rehearsal, API demo, failure drill, privacy scan
-  tests/                     tests of the scoreboard, the drift score, and the visits counter
+  tests/                     tests of the scoreboard, the drift score, the visits counter, and the web page
   .github/workflows/         the checks GitHub runs on every push
   reports/                   evidence files behind every number here
+  docs/index.html, plan.js   the web page, and its arithmetic (a tested twin of the API's)
   docs/ARCHITECTURE.md       every part, why it was chosen, and what happens when it fails
   docs/BUILD_LOG.md          the full day-by-day record
   RUNBOOK.md                 written steps for each alarm

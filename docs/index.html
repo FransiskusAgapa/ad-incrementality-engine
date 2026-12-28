@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who should see the ad? | Ad Incrementality Engine</title>
+<link rel="icon" href="data:,">
+<meta name="description" content="Pick an ad budget and see how much of the ad's effect you keep. Reads the targeting table produced by the Ad Incrementality Engine.">
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #ffffff; --ink: #14213d; --soft: #5b6475; --line: #e2ded5;
+    --accent: #0d7377; --accent-soft: #d9eeee; --band: rgba(13, 115, 119, 0.16); --warn: #9a3412;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #10151f; --card: #19202d; --ink: #eef1f6; --soft: #a3adbf; --line: #2b3445;
+            --accent: #4fd1c5; --accent-soft: #173a3c; --band: rgba(79, 209, 197, 0.18); --warn: #fdba74; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 32px 20px 56px; }
+  h1 { font-size: 1.9rem; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  p { margin: 0 0 12px; }
+  .lead { color: var(--soft); max-width: 62ch; margin-bottom: 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .hint { color: var(--soft); font-size: 0.9rem; }
+  .controls { display: grid; grid-template-columns: 1fr; gap: 20px; }
+  @media (min-width: 680px) { .controls { grid-template-columns: 3fr 2fr; } }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; }
+  input[type=number] { width: 100%; padding: 10px 12px; font: inherit; color: var(--ink); background: var(--bg);
+                       border: 1px solid var(--line); border-radius: 10px; }
+  input:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .budget { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
+  .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  @media (min-width: 680px) { .stats { grid-template-columns: repeat(4, 1fr); } }
+  .stat { background: var(--accent-soft); border-radius: 12px; padding: 14px; }
+  .stat b { display: block; font-size: 1.45rem; line-height: 1.2; }
+  .stat span { color: var(--soft); font-size: 0.86rem; }
+  svg { width: 100%; height: auto; display: block; }
+  .axis { stroke: var(--line); stroke-width: 1; }
+  .tick { fill: var(--soft); font-size: 11px; }
+  .memo { font-size: 1.02rem; }
+  .memo p { margin-bottom: 10px; }
+  ul { margin: 0; padding-left: 20px; color: var(--soft); font-size: 0.93rem; }
+  li { margin-bottom: 4px; }
+  a { color: var(--accent); }
+  .error { color: var(--warn); font-weight: 600; }
+  footer { color: var(--soft); font-size: 0.9rem; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Who should see the ad?</h1>
+  <p class="lead">You can rarely afford to show an ad to everyone. Pick the share of users you can afford, and see how much of the ad's effect you keep when the model chooses who gets it.</p>
+
+  <section class="card" aria-label="Your budget">
+    <div class="controls">
+      <div>
+        <label for="budget">Your budget: show the ad to the top <span class="budget" id="budgetValue">20%</span> of users</label>
+        <input id="budget" type="range" min="1" max="100" step="1" value="20">
+        <div class="hint">Slide from 1% to 100%. Smaller means fewer ads bought.</div>
+      </div>
+      <div>
+        <label for="audience">Audience size</label>
+        <input id="audience" type="number" min="1" max="1000000000" step="1" value="1000000" inputmode="numeric">
+        <div class="hint">How many users you could reach in total.</div>
+      </div>
+    </div>
+  </section>
+
+  <p id="status" class="hint" role="status">Loading the targeting table ...</p>
+
+  <div id="results" hidden>
+    <section class="card" aria-label="The plan in numbers">
+      <div class="stats">
+        <div class="stat"><b id="sTargeted">-</b><span>users get the ad</span></div>
+        <div class="stat"><b id="sKept">-</b><span id="sKeptLabel">of the extra visits kept</span></div>
+        <div class="stat"><b id="sVisits">-</b><span id="sVisitsLabel">extra visits kept</span></div>
+        <div class="stat"><b id="sTimes">-</b><span>times better than picking at random</span></div>
+      </div>
+    </section>
+
+    <section class="card" aria-label="Chart">
+      <h2>What you keep at every budget</h2>
+      <svg id="chart" viewBox="0 0 640 300" role="img" aria-labelledby="chartTitle chartDesc">
+        <title id="chartTitle">Share of the ad's extra visits kept, by budget</title>
+        <desc id="chartDesc">A curve that rises steeply and then flattens, with a shaded 95 percent range, compared with a straight line for random targeting.</desc>
+      </svg>
+      <p class="hint">Solid line: the model's list. Shaded band: the 95% range. Dashed line: choosing users at random. The dot is your budget.</p>
+    </section>
+
+    <section class="card memo" aria-label="The memo">
+      <h2>The plan in plain words</h2>
+      <div id="memo"></div>
+    </section>
+
+    <section class="card" aria-label="What this assumes">
+      <h2>What this assumes</h2>
+      <ul id="assumptions"></ul>
+    </section>
+  </div>
+
+  <footer>
+    <p id="source"></p>
+    <p>This page reads a saved copy of the table the API serves. It makes no request to AWS, so it works while the cloud resources are switched off. The sentences are built by the same rules as the API's, and a test compares the two on every push.</p>
+    <p><a href="https://github.com/FransiskusAgapa/ad-incrementality-engine">The project on GitHub</a> · <a href="https://github.com/FransiskusAgapa/ad-incrementality-engine/blob/main/docs/ARCHITECTURE.md">How it is built</a></p>
+  </footer>
+</main>
+
+<script src="plan.js"></script>
+<script>
+(function () {
+  "use strict";
+  var el = function (id) { return document.getElementById(id); };
+  var table = null;
+  var NS = "http://www.w3.org/2000/svg";
+  var X0 = 48, X1 = 620, Y0 = 20, Y1 = 256, TOP = 110;       // the chart shows shares from 0 to 110
+
+  function x(p) { return X0 + (X1 - X0) * p / 100; }
+  function y(v) { return Y1 - (Y1 - Y0) * Math.max(0, Math.min(v, TOP)) / TOP; }
+  function node(name, attrs, text) {
+    var n = document.createElementNS(NS, name);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    if (text !== undefined) { n.textContent = text; }
+    return n;
+  }
+  function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+  function drawChart(topPercent) {
+    var svg = el("chart");
+    Array.prototype.slice.call(svg.querySelectorAll(".drawn")).forEach(function (n) { svg.removeChild(n); });
+    var add = function (n) { n.classList.add("drawn"); svg.appendChild(n); };
+    [0, 25, 50, 75, 100].forEach(function (v) {
+      add(node("line", { x1: X0, x2: X1, y1: y(v), y2: y(v), "class": "axis" }));
+      add(node("text", { x: X0 - 8, y: y(v) + 4, "text-anchor": "end", "class": "tick" }, v + "%"));
+      add(node("text", { x: x(v), y: Y1 + 18, "text-anchor": "middle", "class": "tick" }, v + "%"));
+    });
+    add(node("text", { x: (X0 + X1) / 2, y: 294, "text-anchor": "middle", "class": "tick" }, "share of users shown the ad"));
+    var rows = table.rows.slice().sort(function (a, b) { return a.top_percent - b.top_percent; });
+    var upper = rows.map(function (r) { return x(r.top_percent) + "," + y(r.ci_high); });
+    var lower = rows.slice().reverse().map(function (r) { return x(r.top_percent) + "," + y(r.ci_low); });
+    add(node("polygon", { points: [x(0) + "," + y(0)].concat(upper, lower).join(" "), fill: css("--band") }));
+    add(node("line", { x1: x(0), y1: y(0), x2: x(100), y2: y(100), stroke: css("--soft"), "stroke-width": 1.5, "stroke-dasharray": "5 5" }));
+    var line = [x(0) + "," + y(0)].concat(rows.map(function (r) { return x(r.top_percent) + "," + y(r.kept_pct); }));
+    add(node("polyline", { points: line.join(" "), fill: "none", stroke: css("--accent"), "stroke-width": 2.5 }));
+    var row = rows.find(function (r) { return r.top_percent === topPercent; });
+    add(node("line", { x1: x(topPercent), x2: x(topPercent), y1: Y0, y2: Y1, stroke: css("--accent"), "stroke-width": 1, "stroke-dasharray": "2 4" }));
+    add(node("circle", { cx: x(topPercent), cy: y(row.kept_pct), r: 6, fill: css("--accent"), stroke: css("--card"), "stroke-width": 2 }));
+  }
+
+  function readAudience() {
+    var value = Math.floor(Number(el("audience").value));
+    if (!Number.isFinite(value) || value < 1) { return null; }
+    return Math.min(value, 1000000000);
+  }
+
+  function render() {
+    if (!table) { return; }
+    var topPercent = Number(el("budget").value);
+    var audience = readAudience();
+    var facts = AiePlan.buildFacts(table, topPercent, audience);
+    el("budgetValue").textContent = topPercent + "%";
+    el("sKept").textContent = facts.kept_pct >= 100 ? "about 100%" : AiePlan.decimalText(facts.kept_pct) + "%";
+    el("sKeptLabel").textContent = "of the extra " + facts.outcome + "s kept (95% range " +
+      AiePlan.decimalText(facts.shown_ci_low) + "% to " + AiePlan.decimalText(facts.shown_ci_high) + "%)";
+    el("sTimes").textContent = AiePlan.decimalText(facts.times_better_than_random);
+    if (audience) {
+      el("sTargeted").textContent = AiePlan.withCommas(facts.users_targeted);
+      el("sVisits").textContent = AiePlan.withCommas(facts.extra_outcomes_kept);
+      el("sVisitsLabel").textContent = "extra " + facts.outcome + "s kept, out of about " +
+        AiePlan.withCommas(facts.extra_outcomes_if_everyone) + " from showing the ad to everyone";
+    } else {
+      el("sTargeted").textContent = topPercent + "%";
+      el("sVisits").textContent = "-";
+      el("sVisitsLabel").textContent = "enter an audience size to see counts";
+    }
+    var memo = el("memo");
+    memo.textContent = "";
+    AiePlan.numberSentences(facts).forEach(function (sentence) {
+      var p = document.createElement("p");
+      p.textContent = sentence;
+      memo.appendChild(p);
+    });
+    drawChart(topPercent);
+  }
+
+  fetch("targeting_table.json")
+    .then(function (response) {
+      if (!response.ok) { throw new Error("HTTP " + response.status); }
+      return response.json();
+    })
+    .then(function (data) {
+      if (!data.rows || data.rows.length !== 100) { throw new Error("the table does not have 100 rows"); }
+      table = data;
+      var list = el("assumptions");
+      (table.assumptions || []).forEach(function (text) {
+        var li = document.createElement("li");
+        li.textContent = text;
+        list.appendChild(li);
+      });
+      el("source").textContent = "Model: " + table.learner + ", counting " + table.outcome + "s, graded on " +
+        AiePlan.withCommas(table.graded_rows) + " users it never saw in training. Table made " +
+        String(table.created_at_utc).slice(0, 10) + ".";
+      el("status").hidden = true;
+      el("results").hidden = false;
+      render();
+    })
+    .catch(function (error) {
+      el("status").className = "error";
+      el("status").textContent = "The targeting table could not be loaded (" + error.message + "). Nothing is shown, so that no wrong number is shown.";
+    });
+
+  el("budget").addEventListener("input", render);
+  el("audience").addEventListener("input", render);
+  if (window.matchMedia) {
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
+  }
+})();
+</script>
+</body>
+</html>
