@@ -4,22 +4,23 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Who should see the ad? | Ad Incrementality Engine</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230d7377'/%3E%3Cpath d='M12 50 L52 14' stroke='%23ffffff' stroke-opacity='.45' stroke-width='3' stroke-dasharray='4 5' stroke-linecap='round' fill='none'/%3E%3Cpath d='M12 50 C16 24 26 16 52 14' stroke='%23ffffff' stroke-width='5' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='21' cy='27' r='6.5' fill='%23ffffff'/%3E%3Ccircle cx='21' cy='27' r='3' fill='%230d7377'/%3E%3C/svg%3E">
 <meta name="description" content="Pick how many people you can afford to show an ad to, and see how much of the ad's effect you keep when a model chooses who gets it.">
 <style>
   :root {
     --bg: #f6f4ef; --card: #ffffff; --ink: #14213d; --soft: #5b6475; --line: #e4dfd5;
-    --accent: #0d7377; --accent-ink: #ffffff; --tint: #e3f1f1; --band: rgba(13, 115, 119, 0.16); --warn: #9a3412;
+    --accent: #0d7377; --accent-ink: #ffffff; --tint: #e3f1f1; --lit: #f3fafa; --lit-line: #9fd0d1; --band: rgba(13, 115, 119, 0.16); --warn: #9a3412;
     --shadow: 0 1px 2px rgba(20, 33, 61, 0.05), 0 8px 24px rgba(20, 33, 61, 0.05);
+    --shadow-lit: 0 2px 4px rgba(13, 115, 119, 0.08), 0 16px 36px rgba(13, 115, 119, 0.14);
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #0f141d; --card: #18202c; --ink: #eef1f6; --soft: #a6b0c2; --line: #2a3445;
-            --accent: #4fd1c5; --accent-ink: #0f141d; --tint: #173436; --band: rgba(79, 209, 197, 0.18); --warn: #fdba74;
-            --shadow: none; }
+            --accent: #4fd1c5; --accent-ink: #0f141d; --tint: #173436; --lit: #1c2735; --lit-line: #2f6e6c; --band: rgba(79, 209, 197, 0.18); --warn: #fdba74;
+            --shadow: none; --shadow-lit: 0 0 0 1px rgba(79, 209, 197, 0.25), 0 16px 36px rgba(0, 0, 0, 0.35); }
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
+  body { margin: 0; overflow-x: hidden; background: var(--bg); color: var(--ink);
          font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   main { max-width: 860px; margin: 0 auto; padding: 36px 20px 64px; }
   .eyebrow { display: inline-block; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
@@ -27,9 +28,22 @@
   h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.15; margin: 0 0 12px; letter-spacing: -0.02em; }
   h2 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 4px; }
   p { margin: 0 0 12px; }
-  .lead { color: var(--soft); font-size: 1.08rem; max-width: 60ch; margin-bottom: 28px; }
+  header.top { text-align: center; }
+  .lead { color: var(--soft); font-size: 1.08rem; max-width: 60ch; margin: 0 auto 28px; }
   .sub { color: var(--soft); font-size: 0.95rem; margin-bottom: 16px; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; margin-bottom: 18px; box-shadow: var(--shadow); }
+  /* A card lights up and grows slightly when the pointer is on it. On touch screens, where there is
+     no pointer, the card nearest the middle of the screen lights up as you scroll, and any card you press. */
+  .card { transition: transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1), background-color 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease;
+          will-change: transform; }
+  .card.lit, .card:active { background: var(--lit); border-color: var(--lit-line); box-shadow: var(--shadow-lit); transform: scale(1.018); }
+  @media (hover: hover) {
+    .card:hover { background: var(--lit); border-color: var(--lit-line); box-shadow: var(--shadow-lit); transform: scale(1.018); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card { transition: background-color 0.2s ease, border-color 0.2s ease; }
+    .card.lit, .card:active, .card:hover { transform: none; }
+  }
   .step { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
   .num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
          font-weight: 700; font-size: 0.9rem; display: grid; place-items: center; }
@@ -70,15 +84,18 @@
   details p { color: var(--soft); margin: 8px 0 0; font-size: 0.97rem; }
   a { color: var(--accent); }
   .error { color: var(--warn); font-weight: 600; }
-  footer { color: var(--soft); font-size: 0.9rem; margin-top: 28px; }
+  footer { color: var(--soft); font-size: 0.9rem; margin-top: 28px; text-align: center; }
+  footer p { max-width: 62ch; margin-left: auto; margin-right: auto; }
   footer p { margin-bottom: 8px; }
 </style>
 </head>
 <body>
 <main>
+  <header class="top">
   <span class="eyebrow">Ad Incrementality Engine</span>
   <h1>Who should see the ad?</h1>
   <p class="lead">Showing an ad to everyone costs a lot, and many of those people would have visited anyway. Tell this page how many people you can afford to reach. It shows what you keep when a model picks the people the ad is most likely to change.</p>
+  </header>
 
   <section class="card" aria-labelledby="h-budget">
     <div class="step"><span class="num" aria-hidden="true">1</span><h2 id="h-budget">Choose your budget</h2></div>
@@ -104,7 +121,7 @@
     </div>
   </section>
 
-  <p id="status" class="hint" role="status">Loading the numbers ...</p>
+  <p id="status" class="hint" role="status" style="text-align:center">Loading the numbers ...</p>
 
   <div id="results" hidden>
     <section class="card" aria-labelledby="h-answer">
@@ -298,6 +315,13 @@
   Array.prototype.forEach.call(document.querySelectorAll("button.chip"), function (chip) {
     chip.addEventListener("click", function () { el("budget").value = chip.getAttribute("data-p"); render(); });
   });
+  // Touch screens have no hover. There, the card crossing the middle of the screen is the one that lights up.
+  if (window.matchMedia && window.matchMedia("(hover: none)").matches && "IntersectionObserver" in window) {
+    var watcher = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) { entry.target.classList.toggle("lit", entry.isIntersecting); });
+    }, { rootMargin: "-45% 0px -45% 0px", threshold: 0 });
+    Array.prototype.forEach.call(document.querySelectorAll(".card"), function (card) { watcher.observe(card); });
+  }
   if (window.matchMedia) {
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", render);
   }
