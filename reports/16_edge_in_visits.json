@@ -1,0 +1,243 @@
+{
+  "created_at_utc": "2026-12-28T08:29:11+00:00",
+  "what_this_is": "The smart list against each simple list, counted in extra visits per 1,000,000 users, at five budgets. Measured on the graded set. The sealed set was not read.",
+  "graded_rows": 1998555,
+  "learner": "S-learner",
+  "outcome": "visit",
+  "list_names": {
+    "model": "smart list (uplift learner)",
+    "response": "simple list A (most active, holdout users only)",
+    "response_all": "simple list B (most active, all rows)"
+  },
+  "budgets_pct": [
+    5,
+    10,
+    20,
+    30,
+    50
+  ],
+  "per_users": 1000000,
+  "bootstrap_rounds": 200,
+  "extra_visits_ad_to_everyone": 7726,
+  "lists": {
+    "model": [
+      {
+        "budget_pct": 5.0,
+        "extra_visits": 4670,
+        "low": 4187,
+        "high": 5151
+      },
+      {
+        "budget_pct": 10.0,
+        "extra_visits": 6022,
+        "low": 5510,
+        "high": 6677
+      },
+      {
+        "budget_pct": 20.0,
+        "extra_visits": 7090,
+        "low": 6430,
+        "high": 7784
+      },
+      {
+        "budget_pct": 30.0,
+        "extra_visits": 7497,
+        "low": 6803,
+        "high": 8172
+      },
+      {
+        "budget_pct": 50.0,
+        "extra_visits": 7780,
+        "low": 7149,
+        "high": 8585
+      }
+    ],
+    "response": [
+      {
+        "budget_pct": 5.0,
+        "extra_visits": 2500,
+        "low": 1995,
+        "high": 2894
+      },
+      {
+        "budget_pct": 10.0,
+        "extra_visits": 4651,
+        "low": 4006,
+        "high": 5259
+      },
+      {
+        "budget_pct": 20.0,
+        "extra_visits": 6547,
+        "low": 5844,
+        "high": 7307
+      },
+      {
+        "budget_pct": 30.0,
+        "extra_visits": 7135,
+        "low": 6419,
+        "high": 7924
+      },
+      {
+        "budget_pct": 50.0,
+        "extra_visits": 7500,
+        "low": 6831,
+        "high": 8296
+      }
+    ],
+    "response_all": [
+      {
+        "budget_pct": 5.0,
+        "extra_visits": 3102,
+        "low": 2613,
+        "high": 3574
+      },
+      {
+        "budget_pct": 10.0,
+        "extra_visits": 5071,
+        "low": 4408,
+        "high": 5663
+      },
+      {
+        "budget_pct": 20.0,
+        "extra_visits": 6623,
+        "low": 5913,
+        "high": 7406
+      },
+      {
+        "budget_pct": 30.0,
+        "extra_visits": 7153,
+        "low": 6409,
+        "high": 7930
+      },
+      {
+        "budget_pct": 50.0,
+        "extra_visits": 7562,
+        "low": 6851,
+        "high": 8355
+      }
+    ]
+  },
+  "smart_list_edge_over": {
+    "response": [
+      {
+        "budget_pct": 5.0,
+        "more_visits": 2170,
+        "low": 1691,
+        "high": 2604,
+        "verdict": "smart list ahead"
+      },
+      {
+        "budget_pct": 10.0,
+        "more_visits": 1371,
+        "low": 955,
+        "high": 1860,
+        "verdict": "smart list ahead"
+      },
+      {
+        "budget_pct": 20.0,
+        "more_visits": 543,
+        "low": 162,
+        "high": 938,
+        "verdict": "smart list ahead"
+      },
+      {
+        "budget_pct": 30.0,
+        "more_visits": 362,
+        "low": 56,
+        "high": 683,
+        "verdict": "smart list ahead"
+      },
+      {
+        "budget_pct": 50.0,
+        "more_visits": 280,
+        "low": 45,
+        "high": 576,
+        "verdict": "smart list ahead"
+      }
+    ],
+    "response_all": [
+      {
+        "budget_pct": 5.0,
+        "more_visits": 1569,
+        "low": 1154,
+        "high": 2024,
+        "verdict": "smart list ahead"
+      },
+      {
+        "budget_pct": 10.0,
+        "more_visits": 951,
+        "low": 520,
+        "high": 1398,
+        "verdict": "smart list ahead"
+      },
+      {
+        "budget_pct": 20.0,
+        "more_visits": 467,
+        "low": 130,
+        "high": 818,
+        "verdict": "smart list ahead"
+      },
+      {
+        "budget_pct": 30.0,
+        "more_visits": 344,
+        "low": 58,
+        "high": 649,
+        "verdict": "smart list ahead"
+      },
+      {
+        "budget_pct": 50.0,
+        "more_visits": 218,
+        "low": -55,
+        "high": 517,
+        "verdict": "too close to call"
+      }
+    ]
+  },
+  "hardest_comparison_per_budget": [
+    {
+      "budget_pct": 5.0,
+      "more_visits": 1569,
+      "low": 1154,
+      "high": 2024,
+      "verdict": "smart list ahead",
+      "against": "response_all"
+    },
+    {
+      "budget_pct": 10.0,
+      "more_visits": 951,
+      "low": 520,
+      "high": 1398,
+      "verdict": "smart list ahead",
+      "against": "response_all"
+    },
+    {
+      "budget_pct": 20.0,
+      "more_visits": 467,
+      "low": 130,
+      "high": 818,
+      "verdict": "smart list ahead",
+      "against": "response_all"
+    },
+    {
+      "budget_pct": 30.0,
+      "more_visits": 362,
+      "low": 56,
+      "high": 683,
+      "verdict": "smart list ahead",
+      "against": "response"
+    },
+    {
+      "budget_pct": 50.0,
+      "more_visits": 218,
+      "low": -55,
+      "high": 517,
+      "verdict": "too close to call",
+      "against": "response_all"
+    }
+  ],
+  "assumptions": [
+    "Every ad shown costs about the same, so the same budget means the same number of users targeted.",
+    "Measured on one past experiment. Future users are assumed to behave like these users.",
+    "The graded set was reused for earlier decisions, so these numbers lean slightly optimistic. The sealed set showed the ranking margin about a quarter smaller."
+  ]
+}
